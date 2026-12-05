@@ -105,10 +105,15 @@ jobs:
           main_act = Path('/tmp/cap-build/android/app/src/main/java/com/transfergoat/app/MainActivity.java')
           main_act.write_text('''package com.transfergoat.app;
 
+          import android.app.DownloadManager;
+          import android.content.Context;
           import android.graphics.Color;
+          import android.net.Uri;
           import android.os.Bundle;
+          import android.os.Environment;
           import android.view.Window;
           import android.webkit.JavascriptInterface;
+          import android.widget.Toast;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
 
@@ -126,6 +131,28 @@ jobs:
                   @JavascriptInterface
                   public void setTheme(final String mode) {
                       runOnUiThread(() -> applyBars("dark".equals(mode)));
+                  }
+
+                  @JavascriptInterface
+                  public void downloadFile(final String url, final String fileName) {
+                      runOnUiThread(() -> {
+                          try {
+                              String safeName = (fileName == null || fileName.trim().isEmpty())
+                                  ? "file"
+                                  : fileName.replaceAll("[/:*?<>|]", "_");
+                              DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
+                              req.setTitle(safeName);
+                              req.setDescription("传输GOAT 正在下载");
+                              req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                              req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "TransferGOAT/" + safeName);
+                              DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                              if (dm != null) {
+                                  dm.enqueue(req);
+                              }
+                          } catch (Exception e) {
+                              Toast.makeText(MainActivity.this, "下载失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                          }
+                      });
                   }
               }
 

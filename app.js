@@ -934,6 +934,25 @@
   function devIconName(kind) { return kind === 'phone' ? 'phone' : kind === 'tablet' ? 'tablet' : 'laptop'; }
   function mediaUrl(key, opts) { return (!key || !S.client) ? '' : S.client.getSignedUrl(key, opts); }
 
+  function triggerDownload(url, fileName) {
+    if (!url) return;
+    if (window.GoatNative && typeof window.GoatNative.downloadFile === 'function') {
+      try {
+        window.GoatNative.downloadFile(url, fileName || 'file');
+        toast('程序内下载中（存至 Download/TransferGOAT）');
+        return;
+      } catch {}
+    }
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName || 'file';
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('已开始下载：' + (fileName || '文件'));
+  }
+
   function renderMessage(m) {
     const mine = S.device && m.deviceId === S.device.id;
     const cls = `msg ${mine ? 'mine' : 'theirs'}`;
@@ -970,9 +989,9 @@
               <div class="mname">${esc(m.fileName)}</div>
               <div class="mmeta"><span>${fmtSize(m.fileSize)}</span><span>${esc(ext)}</span></div>
             </div>
-            <a class="fbtn" href="${esc(dlUrl)}" download="${esc(m.fileName)}" target="_blank" rel="noopener" title="下载原图">
+            <button class="fbtn" type="button" data-dl="${m.id}" title="下载原图">
               <svg class="i sm"><use href="#i-dl"/></svg>
-            </a>
+            </button>
           </div>
         </div>
       </div>`;
@@ -991,9 +1010,9 @@
               <div class="mname">${esc(m.fileName)}</div>
               <div class="mmeta"><span>${fmtSize(m.fileSize)}</span><span>${esc(ext)}</span></div>
             </div>
-            <a class="fbtn" href="${esc(dlUrl)}" download="${esc(m.fileName)}" target="_blank" rel="noopener" title="下载视频">
+            <button class="fbtn" type="button" data-dl="${m.id}" title="下载视频">
               <svg class="i sm"><use href="#i-dl"/></svg>
-            </a>
+            </button>
           </div>
         </div>
       </div>`;
@@ -1008,9 +1027,9 @@
           <div class="fname">${esc(m.fileName)}</div>
           <div class="fmeta">${fmtSize(m.fileSize)} · 点击下载</div>
         </div>
-        <a class="fbtn" href="${esc(dlUrl)}" download="${esc(m.fileName)}" target="_blank" rel="noopener" title="下载文件">
+        <button class="fbtn" type="button" data-dl="${m.id}" title="下载文件">
           <svg class="i sm"><use href="#i-dl"/></svg>
-        </a>
+        </button>
       </div>
     </div>`;
   }
@@ -1070,14 +1089,26 @@
     $('#streamIn').querySelectorAll('[data-copy]').forEach(btn => {
       btn.onclick = () => { const m = msgMap.get(btn.dataset.copy); if (m) copyText(m.text, '已复制文字'); };
     });
+    $('#streamIn').querySelectorAll('[data-dl]').forEach(btn => {
+      btn.onclick = () => {
+        const m = msgMap.get(btn.dataset.dl);
+        if (!m) return;
+        triggerDownload(mediaUrl(m.fileKey, { downloadName: m.fileName }), m.fileName);
+      };
+    });
     $('#streamIn').querySelectorAll('[data-lightbox]').forEach(el => {
       el.onclick = () => {
         const m = msgMap.get(el.dataset.lightbox);
         if (!m) return;
+        const dlUrl = mediaUrl(m.fileKey, { downloadName: m.fileName });
         $('#lbName').textContent = `${m.fileName} (${fmtSize(m.fileSize)})`;
         $('#lbImg').src = mediaUrl(m.fileKey);
-        $('#lbDownload').href = mediaUrl(m.fileKey, { downloadName: m.fileName });
+        $('#lbDownload').href = dlUrl;
         $('#lbDownload').download = m.fileName;
+        $('#lbDownload').onclick = (e) => {
+          e.preventDefault();
+          triggerDownload(dlUrl, m.fileName);
+        };
         $('#lightbox').hidden = false;
       };
     });
