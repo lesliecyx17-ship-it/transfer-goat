@@ -1107,9 +1107,38 @@
           <div class="dev-nm">${esc(d.name)}${isMe ? '<span class="tag">本机</span>' : ''}</div>
           <div class="dev-sub">${online ? '在线' : '最后活跃 ' + fmtRailTime(d.lastSeen)}</div>
         </div>
+        ${isMe
+          ? `<button class="dev-act" data-rendev="1" title="重命名本机"><svg class="i xs"><use href="#i-pencil"/></svg></button>`
+          : `<button class="dev-act danger" data-deldev="${esc(d.id)}" title="移除旧设备记录"><svg class="i xs"><use href="#i-x"/></svg></button>`}
         <span class="dot ${online ? 'on' : 'off'}"></span>
       </div>`;
     }).join('');
+
+    $('#devList').querySelectorAll('[data-rendev]').forEach(b => b.onclick = async () => {
+      const next = prompt('修改本机名称', S.device?.name || '');
+      if (!next || !next.trim()) return;
+      S.device.name = next.trim();
+      saveJson(DEV_KEY, S.device);
+      await heartbeatDevice();
+      await syncDevices();
+      renderAside();
+      toast('已更新本机名称');
+    });
+
+    $('#devList').querySelectorAll('[data-deldev]').forEach(b => b.onclick = async () => {
+      const id = b.dataset.deldev;
+      const d = S.devices.find(x => x.id === id);
+      if (!confirm(`移除设备记录「${d?.name || id}」？\n（仅清理列表显示，不会删除已发文件）`)) return;
+      try {
+        await S.client.deleteObject(`devices/${id}.json`);
+        S.devices = S.devices.filter(x => x.id !== id);
+        saveLocalCache();
+        renderAside();
+        toast('已移除设备记录');
+      } catch (err) {
+        toast('移除失败：' + err.message);
+      }
+    });
 
     const totalBytes = S.fileObjects.reduce((n, f) => n + (f.size || 0), 0);
     const gb = totalBytes / 1e9;
