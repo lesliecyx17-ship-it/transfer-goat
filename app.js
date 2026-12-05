@@ -37,8 +37,12 @@
     syncing: false,
     lastSyncAt: 0,
     readMap: loadJson(READ_KEY, {}),
-    deferredPrompt: null
+    deferredPrompt: null,
+    ghostMode: false,
+    ghostMsgs: new Map(),
+    ghostEtagMap: new Map()
   };
+  const GHOST_TTL = 15 * 60 * 1000; // 15 minutes auto-purge
 
   const $ = (sel) => document.querySelector(sel);
   const pad = (n) => String(n).padStart(2, '0');
@@ -564,6 +568,10 @@
         saveJson(READ_KEY, S.readMap);
       }
 
+      if (S.ghostMode) {
+        await syncGhost({ quiet });
+      }
+
       S.lastSyncAt = Date.now();
       saveLocalCache();
       renderRail();
@@ -722,9 +730,102 @@
     }
   }
 
+  /* ============================== Ghost / Ephemeral Mode ============================== */
+  async function syncGhost({ quiet = false } = {}) {
+    if (!S.client) return;
+    try {
+      const objs = await S.client.list('ephemeral/msgs/');
+      const now = Date.now();
+      const expiredKeys = [];
+      const seenIds = new Set();
+      let gotNew = false;
+
+      for (const o of objs) {
+        const mMatch = o.key.match(/^ephemeral\/msgs\/(\d+)-([^/]+)\.json$/);
+        if (!mMatch) continue;
+        const ts = Number(mMatch[1]);
+        const mid = mMatch[2];
+        if (now - ts > GHOST_TTL) {
+          expiredKeys.push(o.key);
+          const old = S.ghostMsgs.get(mid);
+          if (old?.fileKey) expiredKeys.push(old.fileKey);
+          if (old?.thumbKey) expiredKeys.push(old.thumbKey);
+          S.ghostMsgs.delete(mid);
+          S.ghostEtagMap.delete(o.key);
+          continue;
+        }
+        seenIds.add(mid);
+        if (!S.ghostEtagMap.has(o.key)) {
+          const msg = await S.client.getJson(o.key).catch(() => null);
+          if (msg && msg.id) {
+            S.ghostMsgs.set(msg.id, msg);
+            S.ghostEtagMap.set(o.key, o.etag);
+            gotNew = true;
+            if (S.client.mode === 'demo') {
+              if (msg.thumbKey) await S.client.resolveBlobUrl(msg.thumbKey);
+              if (msg.fileKey) await S.client.resolveBlobUrl(msg.fileKey);
+            }
+          }
+        }
+      }
+
+      for (const id of [...S.ghostMsgs.keys()]) {
+        if (!seenIds.has(id)) S.ghostMsgs.delete(id);
+      }
+
+      if (expiredKeys.length) {
+        S.client.deleteMany(expiredKeys).catch(() => {});
+      }
+
+      if (S.ghostMode && (gotNew || !quiet)) {
+        renderMain();
+        if (gotNew) requestAnimationFrame(scrollBottom);
+      }
+    } catch {}
+  }
+
+  async function clearAllGhost() {
+    if (!S.client) return;
+    if (!confirm('立即从云端销毁全部无痕传输内容？')) return;
+    try {
+      const objs = await S.client.list('ephemeral/');
+      await S.client.deleteMany(objs.map(o => o.key));
+      S.ghostMsgs.clear();
+      S.ghostEtagMap.clear();
+      renderMain();
+      toast('已彻底清空云端无痕内容');
+    } catch (err) {
+      toast('清空失败：' + err.message);
+    }
+  }
+
+  function setGhostMode(on) {
+    S.ghostMode = !!on;
+    document.body.classList.toggle('ghost-mode', S.ghostMode);
+    if (S.ghostMode) {
+      S.activeId = null;
+      setDrawer(false);
+      renderRail();
+      renderMain();
+      syncGhost({ quiet: false });
+      setTimeout(() => $('#ta').focus(), 80);
+    } else {
+      S.ghostMsgs.clear();
+      S.ghostEtagMap.clear();
+      renderRail();
+      renderMain();
+    }
+  }
+
   function openThread(tid) {
     const meta = S.threads.get(tid);
     if (!meta) return;
+    if (S.ghostMode) {
+      S.ghostMode = false;
+      S.ghostMsgs.clear();
+      S.ghostEtagMap.clear();
+      document.body.classList.remove('ghost-mode');
+    }
     const wasHome = !S.activeId;
     S.activeId = tid;
     S.readMap[tid] = Math.max(S.readMap[tid] || 0, meta.updatedAt || Date.now());
@@ -739,6 +840,12 @@
   }
 
   function goNewHome() {
+    if (S.ghostMode) {
+      S.ghostMode = false;
+      S.ghostMsgs.clear();
+      S.ghostEtagMap.clear();
+      document.body.classList.remove('ghost-mode');
+    }
     S.activeId = null;
     setDrawer(false);
     renderRail();
@@ -1053,27 +1160,46 @@
   }
 
   function renderMain() {
-    const hasActive = S.activeId && S.threads.has(S.activeId);
-    $('#hero').hidden = !!hasActive;
-    $('#stream').hidden = !hasActive;
-    $('#topTitleWrap').hidden = !hasActive;
-    $('#btnPin').hidden = !hasActive;
-    $('#btnArchive').hidden = !hasActive;
-    $('#btnDelete').hidden = !hasActive;
+    const inGhost = S.ghostMode;
+    const hasActive = !inGhost && S.activeId && S.threads.has(S.activeId);
+    const ghostArr = inGhost ? [...S.ghostMsgs.values()].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) : [];
+    const ghostUps = inGhost ? S.uploads.filter(u => u.tid === '__ghost__') : [];
+    const showStream = hasActive || (inGhost && (ghostArr.length > 0 || ghostUps.length > 0));
 
-    if (!hasActive) {
-      $('#heroGreet').textContent = greetingText();
+    $('#hero').hidden = showStream;
+    $('#stream').hidden = !showStream;
+    $('#topTitleWrap').hidden = !showStream;
+    $('#chatTopPair').hidden = !hasActive;
+    $('#btnGhost').hidden = hasActive;
+    $('#btnGhostClear').hidden = !(inGhost && ghostArr.length > 0);
+    $('#btnTopInfo').hidden = hasActive;
+
+    $('#heroNormalIcon').hidden = inGhost;
+    $('#heroGhostIcon').hidden = !inGhost;
+    $('#heroGhostDesc').hidden = !inGhost;
+    $('#btnHeroStatus').hidden = inGhost;
+
+    if (!showStream) {
+      $('#heroGreet').textContent = inGhost ? '无痕传输' : greetingText();
       return;
     }
 
-    const t = S.threads.get(S.activeId);
-    const msgs = threadMessages(S.activeId);
-    const bytes = msgs.reduce((n, m) => n + (m.fileSize || 0), 0);
-
-    $('#mTitle').textContent = t.title;
-    $('#mMeta').textContent = `${msgs.length} 条 · ${fmtSize(bytes)}${t.archived ? ' · 已归档' : ''}`;
-    $('#btnPin').classList.toggle('on', !!t.pinned);
-    $('#btnArchive').classList.toggle('on', !!t.archived);
+    let msgs, msgMap, activeUps;
+    if (inGhost) {
+      $('#mTitle').textContent = '无痕传输';
+      $('#mMeta').textContent = `${ghostArr.length} 条临时内容 · 15 分钟自动焚毁`;
+      msgs = ghostArr;
+      msgMap = S.ghostMsgs;
+      activeUps = ghostUps;
+    } else {
+      const t = S.threads.get(S.activeId);
+      msgs = threadMessages(S.activeId);
+      const bytes = msgs.reduce((n, m) => n + (m.fileSize || 0), 0);
+      $('#mTitle').textContent = t.title;
+      $('#mMeta').textContent = `${msgs.length} 条 · ${fmtSize(bytes)}${t.archived ? ' · 已归档' : ''}`;
+      msgMap = S.messages.get(S.activeId) || new Map();
+      activeUps = S.uploads.filter(u => u.tid === S.activeId);
+    }
 
     let html = '';
     let lastDay = '';
@@ -1082,10 +1208,9 @@
       if (day !== lastDay) { html += `<div class="divider"><span>${day}</span></div>`; lastDay = day; }
       html += renderMessage(m);
     }
-    html += S.uploads.filter(u => u.tid === S.activeId).map(renderUpload).join('');
+    html += activeUps.map(renderUpload).join('');
     $('#streamIn').innerHTML = html || `<div style="text-align:center;color:var(--txt-3);font-size:13px;padding:56px 0">输入文字，或点下方 + 发送图片和文件</div>`;
 
-    const msgMap = S.messages.get(S.activeId) || new Map();
     $('#streamIn').querySelectorAll('[data-copy]').forEach(btn => {
       btn.onclick = () => { const m = msgMap.get(btn.dataset.copy); if (m) copyText(m.text, '已复制文字'); };
     });
@@ -1238,10 +1363,29 @@
   async function sendText(overrideText) {
     const text = typeof overrideText === 'string' ? overrideText.trim() : ta.value.trim();
     if (!text) return;
-    if (!S.activeId) await createThread();
-    const tid = S.activeId;
     if (typeof overrideText !== 'string') { ta.value = ''; ta.style.height = '36px'; }
 
+    if (S.ghostMode) {
+      const msg = {
+        id: 'g_' + randId(8), threadId: '__ghost__', type: 'text', text,
+        deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: Date.now()
+      };
+      S.ghostMsgs.set(msg.id, msg);
+      renderMain();
+      requestAnimationFrame(scrollBottom);
+      try {
+        const key = `ephemeral/msgs/${String(msg.createdAt).padStart(15, '0')}-${msg.id}.json`;
+        await S.client.putJson(key, msg);
+        S.ghostEtagMap.set(key, 'local_' + msg.id);
+      } catch (err) {
+        if (typeof overrideText !== 'string') ta.value = text;
+        toast('发送失败：' + err.message);
+      }
+      return;
+    }
+
+    if (!S.activeId) await createThread();
+    const tid = S.activeId;
     const msg = {
       id: 'm_' + randId(8), threadId: tid, type: 'text', text,
       deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: Date.now()
@@ -1253,8 +1397,9 @@
   let uploadSeq = 0;
   async function uploadFiles(files) {
     if (!files || !files.length) return;
-    if (!S.activeId) await createThread();
-    const tid = S.activeId;
+    const inGhost = S.ghostMode;
+    if (!inGhost && !S.activeId) await createThread();
+    const tid = inGhost ? '__ghost__' : S.activeId;
 
     for (const file of files) {
       const up = { key: 'u_' + (++uploadSeq), tid, name: file.name || '未命名文件', size: file.size, pct: 0, speed: '', stage: '准备中', error: null };
@@ -1264,7 +1409,7 @@
 
       try {
         const fid = 'f_' + Date.now().toString(36) + '_' + randId(6);
-        const fileKey = `files/${fid}`;
+        const fileKey = inGhost ? `ephemeral/files/${fid}` : `files/${fid}`;
         const mime = file.type || 'application/octet-stream';
         const kind = IMG_RE.test(mime) ? 'image' : VID_RE.test(mime) ? 'video' : 'file';
 
@@ -1274,7 +1419,7 @@
           patchUpload(up);
           const thumb = await makeThumbnail(file);
           if (thumb) {
-            thumbKey = `thumbs/${fid}.jpg`;
+            thumbKey = inGhost ? `ephemeral/thumbs/${fid}.jpg` : `thumbs/${fid}.jpg`;
             await S.client.putBlob(thumbKey, thumb.blob, { contentType: 'image/jpeg' });
           }
         }
@@ -1293,14 +1438,23 @@
         patchUpload(up);
 
         const msg = {
-          id: 'm_' + randId(8), threadId: tid, type: kind, fileKey, thumbKey,
+          id: (inGhost ? 'g_' : 'm_') + randId(8), threadId: tid, type: kind, fileKey, thumbKey,
           fileName: file.name || 'file', fileSize: file.size, fileMime: mime,
           deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: Date.now()
         };
         S.uploads = S.uploads.filter(u => u !== up);
-        await appendMessage(tid, msg, file.size);
-        await syncFilesStats();
-        renderAside();
+        if (inGhost) {
+          S.ghostMsgs.set(msg.id, msg);
+          renderMain();
+          requestAnimationFrame(scrollBottom);
+          const key = `ephemeral/msgs/${String(msg.createdAt).padStart(15, '0')}-${msg.id}.json`;
+          await S.client.putJson(key, msg);
+          S.ghostEtagMap.set(key, 'local_' + msg.id);
+        } else {
+          await appendMessage(tid, msg, file.size);
+          await syncFilesStats();
+          renderAside();
+        }
       } catch (err) {
         up.error = err.message || '上传失败';
         patchUpload(up);
@@ -1377,6 +1531,10 @@
 
   /* ============================== Navigation & Actions ============================== */
   $('#btnNew').onclick = goNewHome;
+  $('#btnTopNew').onclick = goNewHome;
+  $('#btnTopMore').onclick = () => { if (S.activeId) openThreadMenu(S.activeId); };
+  $('#btnGhost').onclick = () => setGhostMode(!S.ghostMode);
+  $('#btnGhostClear').onclick = clearAllGhost;
   $('#btnSync').onclick = () => syncAll({ quiet: false, includeStats: true });
 
   $('#q').addEventListener('input', (e) => { S.query = e.target.value.trim(); renderRail(); });
@@ -1388,27 +1546,11 @@
   });
 
   $('#btnRename').onclick = () => {
-    if (!S.activeId) return;
+    if (!S.activeId || S.ghostMode) return;
     const t = S.threads.get(S.activeId);
     const next = prompt('修改对话名称', t?.title || '');
     if (next && next.trim()) updateThreadMeta(S.activeId, { title: next.trim(), autoTitle: false });
   };
-
-  $('#btnPin').onclick = () => {
-    if (!S.activeId) return;
-    const t = S.threads.get(S.activeId);
-    updateThreadMeta(S.activeId, { pinned: !t.pinned });
-    toast(!t.pinned ? '已置顶' : '已取消置顶');
-  };
-
-  $('#btnArchive').onclick = () => {
-    if (!S.activeId) return;
-    const t = S.threads.get(S.activeId);
-    updateThreadMeta(S.activeId, { archived: !t.archived });
-    toast(!t.archived ? '已归档' : '已恢复');
-  };
-
-  $('#btnDelete').onclick = () => { if (S.activeId) deleteThread(S.activeId); };
 
   $('#lbClose').onclick = () => { $('#lightbox').hidden = true; $('#lbImg').src = ''; };
   $('#lightbox').onclick = (e) => { if (e.target === $('#lightbox') || e.target.classList.contains('lb-body')) { $('#lightbox').hidden = true; $('#lbImg').src = ''; } };

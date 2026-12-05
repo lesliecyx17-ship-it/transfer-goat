@@ -43,6 +43,8 @@
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-more-v" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 19.5V11a7 7 0 0 1 14 0v8.5l-2.3-1.8-2.3 1.8-2.4-1.8-2.4 1.8-2.3-1.8L5 19.5z"/><circle cx="9.5" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="11" r="1.1" fill="currentColor" stroke="none"/></symbol>
 </defs></svg>
 
 <!-- ================= 连接 / 配对页 ================= -->
@@ -211,14 +213,19 @@
       </div>
 
       <div class="top-right">
-        <button class="circle-btn" id="btnPin" hidden title="置顶 / 取消置顶">
-          <svg class="i sm"><use href="#i-pin"/></svg>
-        </button>
-        <button class="circle-btn" id="btnArchive" hidden title="归档 / 恢复">
-          <svg class="i sm"><use href="#i-archive"/></svg>
-        </button>
-        <button class="circle-btn danger" id="btnDelete" hidden title="删除此对话及云文件">
+        <!-- 对话页专属：Claude 同款 [新对话 | 更多] 组合胶囊 -->
+        <div class="pill-pair" id="chatTopPair" hidden>
+          <button class="pair-btn" id="btnTopNew" title="开启新对话"><svg class="i sm"><use href="#i-compose"/></svg></button>
+          <span class="pair-div"></span>
+          <button class="pair-btn" id="btnTopMore" title="更多操作"><svg class="i sm"><use href="#i-more-v"/></svg></button>
+        </div>
+        <!-- 无痕模式专属：立即清空云端无痕内容 -->
+        <button class="circle-btn danger" id="btnGhostClear" hidden title="立即销毁全部无痕内容">
           <svg class="i sm"><use href="#i-trash"/></svg>
+        </button>
+        <!-- 首页 / 无痕切换：小幽灵按钮 -->
+        <button class="circle-btn ghost-btn" id="btnGhost" title="无痕传输模式（不留历史、15分钟自动焚毁）">
+          <svg class="i"><use href="#i-ghost"/></svg>
         </button>
         <button class="circle-btn" id="btnTopInfo" title="设备与配对">
           <svg class="i"><use href="#i-devices"/></svg>
@@ -228,9 +235,9 @@
 
     <!-- 主内容圆角卡片（大呼吸感） -->
     <div class="canvas-sheet">
-      <!-- 欢迎 / 新对话主页（打开即发，零阻力！） -->
+      <!-- 欢迎 / 新对话主页（普通 & 无痕双态） -->
       <div class="hero" id="hero">
-        <div class="emblem hero-emblem">
+        <div class="emblem hero-emblem" id="heroNormalIcon">
           <svg viewBox="0 0 48 48" aria-hidden="true">
             <g stroke="currentColor" stroke-width="3.6" stroke-linecap="round">
               <line x1="24" y1="6" x2="24" y2="16"/>
@@ -244,7 +251,15 @@
             </g>
           </svg>
         </div>
+        <div class="ghost-hero-ico" id="heroGhostIcon" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4.5 20V11a7.5 7.5 0 0 1 15 0v9l-2.5-2-2.5 2-2.5-2-2.5 2-2.5-2-2.5 2z" fill="currentColor"/>
+            <circle cx="9.3" cy="11" r="1.4" fill="var(--sheet)"/>
+            <circle cx="14.7" cy="11" r="1.4" fill="var(--sheet)"/>
+          </svg>
+        </div>
         <h2 class="hero-greet serif" id="heroGreet">你好，准备传点什么</h2>
+        <p class="hero-ghost-desc" id="heroGhostDesc" hidden>无痕传输不会出现在历史记录、侧边栏和搜索中，<br>15 分钟后或点右上角销毁图标即从云端彻底清除。</p>
         <button class="status-pill" id="btnHeroStatus">
           <span class="dot on" id="heroDot"></span>
           <span id="heroPillText">腾讯云 COS · 已就绪</span>
