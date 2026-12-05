@@ -1196,8 +1196,8 @@
 
   const ta = $('#ta');
   ta.addEventListener('input', () => {
-    ta.style.height = 'auto';
-    ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
+    ta.style.height = '36px';
+    ta.style.height = Math.min(120, Math.max(36, ta.scrollHeight)) + 'px';
   });
   ta.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); sendText(); }
@@ -1209,7 +1209,7 @@
     if (!text) return;
     if (!S.activeId) await createThread();
     const tid = S.activeId;
-    if (typeof overrideText !== 'string') { ta.value = ''; ta.style.height = 'auto'; }
+    if (typeof overrideText !== 'string') { ta.value = ''; ta.style.height = '36px'; }
 
     const msg = {
       id: 'm_' + randId(8), threadId: tid, type: 'text', text,
