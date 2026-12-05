@@ -1335,7 +1335,13 @@
     e.preventDefault();
     dragDepth = 0;
     $('#drop').classList.remove('on');
-    if (e.dataTransfer?.files?.length) uploadFiles([...e.dataTransfer.files]);
+    if (e.dataTransfer?.files?.length) {
+      uploadFiles([...e.dataTransfer.files]);
+      return;
+    }
+    const uri = (e.dataTransfer?.getData('text/uri-list') || '').split(/\r?\n/).find(l => l && !l.startsWith('#')) || '';
+    const txt = uri || (e.dataTransfer?.getData('text/plain') || '');
+    if (txt.trim()) sendText(txt.trim());
   });
 
   /* ============================== Navigation & Actions ============================== */
