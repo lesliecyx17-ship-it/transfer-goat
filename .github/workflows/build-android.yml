@@ -159,6 +159,19 @@ jobs:
           print(f'Stamped Android versionCode={run_num} versionName=1.0.{run_num}')
           PY
 
+      - name: Restore fixed Android signing keystore (if configured)
+        env:
+          ANDROID_DEBUG_KEYSTORE_B64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE_B64" ]; then
+            mkdir -p ~/.android
+            printf '%s' "$ANDROID_DEBUG_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
+            keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey
+            echo "Fixed Android signing keystore loaded successfully."
+          else
+            echo "ANDROID_DEBUG_KEYSTORE_B64 secret not set; falling back to ephemeral debug keystore."
+          fi
+
       - name: Build Android APK
         run: |
           cd /tmp/cap-build/android
