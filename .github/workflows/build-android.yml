@@ -1,0 +1,122 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Prepare Capacitor Android project
+        run: |
+          mkdir -p /tmp/cap-build/www/icons
+          cp index.html app.css cos.js app.js manifest.json /tmp/cap-build/www/
+          cp icons/icon.svg icons/icon-192.png icons/icon-512.png /tmp/cap-build/www/icons/
+          cd /tmp/cap-build
+          npm init -y
+          npm install --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.transfergoat.app",
+            "appName": "传输GOAT",
+            "webDir": "www",
+            "server": {
+              "androidScheme": "https"
+            },
+            "android": {
+              "backgroundColor": "#0a0b0d"
+            }
+          }
+          EOF
+          npx cap add android
+
+      - name: Apply custom app icon and dark system bars
+        run: |
+          python3 -c "import PIL" 2>/dev/null || python3 -m pip install --break-system-packages --quiet pillow || pip3 install --quiet pillow
+          python3 - <<'PY'
+          import shutil
+          from pathlib import Path
+          from PIL import Image
+
+          res = Path('/tmp/cap-build/android/app/src/main/res')
+          src = Image.open('/tmp/cap-build/www/icons/icon-512.png').convert('RGBA')
+
+          # Remove adaptive XML so crisp squircle PNG icon renders cleanly on all Android ROMs
+          anydpi = res / 'mipmap-anydpi-v26'
+          if anydpi.exists():
+              shutil.rmtree(anydpi)
+
+          sizes = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+          for folder, sz in sizes.items():
+              d = res / folder
+              d.mkdir(parents=True, exist_ok=True)
+              resized = src.resize((sz, sz), Image.LANCZOS)
+              for name in ('ic_launcher.png', 'ic_launcher_round.png'):
+                  resized.save(d / name, 'PNG')
+
+          # Patch existing styles.xml safely for dark status & navigation bar
+          styles = res / 'values' / 'styles.xml'
+          txt = styles.read_text(encoding='utf-8')
+          dark_items = (
+              '        <item name="android:statusBarColor">#0a0b0d</item>\n'
+              '        <item name="android:navigationBarColor">#0a0b0d</item>\n'
+              '        <item name="android:windowBackground">#0a0b0d</item>\n'
+          )
+          if 'AppTheme.NoActionBar">' in txt and 'statusBarColor' not in txt:
+              txt = txt.replace(
+                  'name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">',
+                  'name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">\n' + dark_items
+              )
+              styles.write_text(txt, encoding='utf-8')
+          PY
+
+      - name: Build Android APK
+        run: |
+          cd /tmp/cap-build/android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk "${GITHUB_WORKSPACE}/TransferGOAT-android.apk"
+          ls -lh "${GITHUB_WORKSPACE}/TransferGOAT-android.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TransferGOAT-android-apk
+          path: TransferGOAT-android.apk
+
+      - name: Publish APK to GitHub Release (direct download link)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view android-latest >/dev/null 2>&1; then
+            gh release upload android-latest TransferGOAT-android.apk --clobber
+          else
+            gh release create android-latest TransferGOAT-android.apk \
+              --title "传输GOAT Android 安装包" \
+              --notes "内置离线前端壳，手机不开梯子也能秒开，直连重庆腾讯云 COS（0 代理额度）。首次安装前请在 COS 跨域 CORS 的 Origin 中加上 https://localhost 。"
+          fi

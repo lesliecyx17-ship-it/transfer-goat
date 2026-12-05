@@ -699,14 +699,29 @@
   function openThread(tid) {
     const meta = S.threads.get(tid);
     if (!meta) return;
+    const wasList = document.body.dataset.mview !== 'detail';
     S.activeId = tid;
     S.readMap[tid] = Math.max(S.readMap[tid] || 0, meta.updatedAt || Date.now());
     saveJson(READ_KEY, S.readMap);
     document.body.dataset.mview = 'detail';
+    if (wasList && window.matchMedia('(max-width:1023px)').matches) {
+      try { history.pushState({ goatView: 'detail', tid }, ''); } catch {}
+    }
     renderRail();
     renderStream();
     requestAnimationFrame(scrollBottom);
   }
+
+  window.addEventListener('popstate', () => {
+    if (!$('#lightbox').hidden) {
+      $('#lightbox').hidden = true;
+      $('#lbImg').src = '';
+      return;
+    }
+    if (document.body.dataset.mview === 'detail') {
+      document.body.dataset.mview = 'list';
+    }
+  });
 
   /* ============================== Rail & Search ============================== */
   function isUnread(t) {
