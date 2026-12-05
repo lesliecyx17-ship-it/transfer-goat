@@ -280,15 +280,50 @@
     }
   });
 
-  $('#pairForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const btn = $('#btnPairConnect');
-    btn.disabled = true;
-    btn.textContent = '正在解密并验证…';
-    $('#setupErr').textContent = '';
-    try {
-      const decoded = await decodePairingCode($('#pairCodeIn').value, $('#pairPassIn').value);
-      const cfg = {
+  const WEB_BASE = 'https://lesliecyx17-ship-it.github.io/transfer-goat/';
+
+  function encodeDirectQrUrl(cfg) {
+    const compact = { b: cfg.bucket, r: cfg.region, i: cfg.secretId, k: cfg.secretKey };
+    if (cfg.prefix && cfg.prefix !== 'goat/') compact.p = cfg.prefix;
+    const bytes = new TextEncoder().encode(JSON.stringify(compact));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `${WEB_BASE}#q=${b64}`;
+  }
+
+  function tryDecodeDirectPayload(raw) {
+    let s = String(raw || '').trim();
+    const idx = s.indexOf('#q=');
+    if (idx !== -1) s = s.slice(idx + 3).trim();
+    else if (s.startsWith('GOAT0:')) s = s.slice(6).trim();
+    else return null;
+    if (!s || s.startsWith('GOAT1:')) return null;
+    const padStr = s.length % 4 ? '='.repeat(4 - (s.length % 4)) : '';
+    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + padStr);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    if (!obj || !obj.b || !obj.r || !obj.i || !obj.k) return null;
+    return {
+      mode: 'cos',
+      bucket: obj.b,
+      region: obj.r,
+      secretId: obj.i,
+      secretKey: obj.k,
+      prefix: obj.p || 'goat/'
+    };
+  }
+
+  async function connectFromScannedOrPasted(rawText, passphrase, deviceName) {
+    const raw = String(rawText || '').trim();
+    if (!raw) throw new Error('请输入或扫描配对码');
+    let cfg = null;
+    try { cfg = tryDecodeDirectPayload(raw); } catch {}
+    if (!cfg) {
+      if (!passphrase) throw new Error('这是一个加密配对码，请输入配对口令');
+      const decoded = await decodePairingCode(raw, passphrase);
+      cfg = {
         mode: 'cos',
         bucket: decoded.bucket,
         region: decoded.region,
@@ -296,19 +331,30 @@
         secretKey: decoded.secretKey,
         prefix: decoded.prefix || 'goat/'
       };
-      const client = new CosClient(cfg);
-      await client.testConnection();
-      ensureDevice($('#pairDeviceIn').value.trim());
-      saveJson(CFG_KEY, cfg);
-      $('#pairCodeIn').value = '';
-      $('#pairPassIn').value = '';
-      await bootWithConfig(cfg);
-      toast('配对成功，已接入云空间');
+    }
+    const client = new CosClient(cfg);
+    await client.testConnection();
+    ensureDevice((deviceName || '').trim());
+    saveJson(CFG_KEY, cfg);
+    $('#pairCodeIn').value = '';
+    $('#pairPassIn').value = '';
+    await bootWithConfig(cfg);
+    toast('配对成功，已接入云空间');
+  }
+
+  $('#pairForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = $('#btnPairConnect');
+    btn.disabled = true;
+    btn.textContent = '正在验证并接入…';
+    $('#setupErr').textContent = '';
+    try {
+      await connectFromScannedOrPasted($('#pairCodeIn').value, $('#pairPassIn').value, $('#pairDeviceIn').value);
     } catch (err) {
       $('#setupErr').textContent = err.message || '配对失败';
     } finally {
       btn.disabled = false;
-      btn.textContent = '解密并接入';
+      btn.textContent = '用配对码接入';
     }
   });
 
@@ -1350,16 +1396,21 @@
     showSetup();
   };
 
-  /* ============================== Pairing Modal ============================== */
+  /* ============================== Pairing Modal & QR Scanner ============================== */
   function openPairModal() {
     if (!S.cfg || S.cfg.mode !== 'cos') {
-      return toast('当前是本地试用模式，接入腾讯云 COS 后可生成跨设备配对码');
+      return toast('当前是本地试用模式，接入腾讯云 COS 后可生成跨设备二维码');
     }
     $('#genPass').value = '';
     $('#genOutBox').hidden = true;
     $('#genCodeOut').value = '';
+    try {
+      const qrUrl = encodeDirectQrUrl(S.cfg);
+      window.GoatQR.drawToCanvas($('#qrCanvas'), qrUrl, { size: 248, margin: 4 });
+    } catch (err) {
+      toast('二维码生成失败：' + err.message);
+    }
     $('#pairModal').hidden = false;
-    setTimeout(() => $('#genPass').focus(), 60);
   }
   $('#btnPairOpen').onclick = openPairModal;
   $('#btnPairAside').onclick = () => { toggleAside(false); openPairModal(); };
@@ -1386,6 +1437,107 @@
   };
 
   $('#btnCopyCode').onclick = () => copyText($('#genCodeOut').value, '已复制配对码');
+
+  // Camera + Photo QR Scanner
+  let scanStream = null;
+  let scanRaf = 0;
+
+  function stopScanner() {
+    cancelAnimationFrame(scanRaf);
+    scanRaf = 0;
+    if (scanStream) {
+      scanStream.getTracks().forEach(t => t.stop());
+      scanStream = null;
+    }
+    const v = $('#scanVideo');
+    if (v) v.srcObject = null;
+    $('#scanModal').hidden = true;
+  }
+
+  async function handleQrDetected(rawValue) {
+    stopScanner();
+    $('#setupErr').textContent = '';
+    try {
+      const direct = tryDecodeDirectPayload(rawValue);
+      if (direct) {
+        toast('识别成功，正在自动接入…');
+        await connectFromScannedOrPasted(rawValue, '', $('#pairDeviceIn').value);
+      } else {
+        $('#pairCodeIn').value = rawValue;
+        toast('已识别配对码，请输入配对口令后点击接入');
+        $('#pairPassIn').focus();
+      }
+    } catch (err) {
+      $('#setupErr').textContent = err.message || '扫码接入失败';
+    }
+  }
+
+  async function startCameraScan() {
+    $('#setupErr').textContent = '';
+    if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
+      toast('当前浏览器不支持内置镜头扫码，请直接用手机系统相机扫二维码，或选相册图片');
+      return;
+    }
+    try {
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      scanStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+        audio: false
+      });
+      const video = $('#scanVideo');
+      video.srcObject = scanStream;
+      await video.play();
+      $('#scanModal').hidden = false;
+
+      const tick = async () => {
+        if (!scanStream) return;
+        try {
+          if (video.readyState >= 2) {
+            const codes = await detector.detect(video);
+            if (codes && codes.length && codes[0].rawValue) {
+              await handleQrDetected(codes[0].rawValue);
+              return;
+            }
+          }
+        } catch {}
+        scanRaf = requestAnimationFrame(tick);
+      };
+      scanRaf = requestAnimationFrame(tick);
+    } catch (err) {
+      stopScanner();
+      $('#setupErr').textContent = '无法打开相机（请允许相机权限，或点「从相册选二维码图片」）';
+    }
+  }
+
+  async function scanQrFromPhotoFile(file) {
+    if (!file) return;
+    if (!('BarcodeDetector' in window)) {
+      return toast('当前浏览器不支持相册识码，请用系统相机直接扫屏幕二维码');
+    }
+    try {
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const bmp = await createImageBitmap(file);
+      const codes = await detector.detect(bmp);
+      bmp.close();
+      if (!codes || !codes.length || !codes[0].rawValue) {
+        return toast('图片里没有识别到二维码');
+      }
+      await handleQrDetected(codes[0].rawValue);
+    } catch (err) {
+      toast('识码失败：' + (err.message || '请重试'));
+    }
+  }
+
+  $('#btnScanQr').onclick = startCameraScan;
+  $('#btnScanClose').onclick = stopScanner;
+  $('#scanModal').onclick = (e) => { if (e.target === $('#scanModal')) stopScanner(); };
+  $('#btnScanPhoto').onclick = () => $('#qrPhotoPicker').click();
+  $('#btnScanPickPhoto').onclick = () => { stopScanner(); $('#qrPhotoPicker').click(); };
+  $('#qrPhotoPicker').addEventListener('change', (e) => {
+    const f = e.target.files?.[0];
+    e.target.value = '';
+    if (f) scanQrFromPhotoFile(f);
+  });
 
   /* ============================== PWA Install & Share Target ============================== */
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -1453,12 +1605,34 @@
       $('#pairModal').hidden = true;
       $('#installModal').hidden = true;
       $('#lightbox').hidden = true;
+      stopScanner();
       toggleAside(false);
     }
   });
 
   /* ============================== Start ============================== */
   (async function init() {
+    // 1-scan auto-join via URL fragment #q=... (never transmitted to GitHub server)
+    if (location.hash && location.hash.startsWith('#q=')) {
+      const rawHash = location.hash;
+      try { history.replaceState(null, '', location.pathname + location.search); } catch {}
+      try {
+        const directCfg = tryDecodeDirectPayload(rawHash);
+        if (directCfg) {
+          const client = new CosClient(directCfg);
+          await client.testConnection();
+          ensureDevice();
+          saveJson(CFG_KEY, directCfg);
+          await bootWithConfig(directCfg);
+          toast('扫码接入成功');
+          return;
+        }
+      } catch (err) {
+        showSetup('扫码接入失败：' + (err.message || '请确认 COS 跨域已配置'));
+        return;
+      }
+    }
+
     const saved = loadJson(CFG_KEY, null);
     if (saved && (saved.mode === 'demo' || (saved.mode === 'cos' && saved.bucket && saved.secretId && saved.secretKey))) {
       try {

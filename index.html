@@ -41,6 +41,7 @@
   <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.8 4.2 4.2 0 0 0 7 18.5z"/></symbol>
   <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><path d="M16.5 13.5v6M13.5 16.5h6"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 18.5L4 20l4.2-1.1A8.5 8.5 0 1 0 5 18.5z"/></symbol>
+  <symbol id="i-qr" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1"/><path d="M14 14h2.5v2.5H14zM18 18h2.5v2.5H18zM14 19h2v1.5M18 14h2.5v2"/></symbol>
 </defs></svg>
 
 <!-- ================= 连接 / 配对页 ================= -->
@@ -55,13 +56,40 @@
     </div>
 
     <div class="tabs" id="setupTabs">
-      <button class="tab on" data-tab="cos">腾讯云 COS</button>
-      <button class="tab" data-tab="pair">配对码接入</button>
+      <button class="tab on" data-tab="pair">扫码 / 配对</button>
+      <button class="tab" data-tab="cos">手动填 COS</button>
       <button class="tab" data-tab="demo">本地试用</button>
     </div>
 
-    <!-- Tab 1: 腾讯云 COS -->
-    <form class="setup-form" id="cosForm">
+    <!-- Tab 1: 扫码 / 配对码接入 -->
+    <form class="setup-form" id="pairForm">
+      <button class="btn-primary wide qr-scan-trigger" type="button" id="btnScanQr">
+        <svg class="i sm"><use href="#i-qr"/></svg> 扫一扫屏幕二维码（0 打字接入）
+      </button>
+      <div class="qr-alt-row">
+        <button class="btn-outline wide" type="button" id="btnScanPhoto">从相册选二维码图片</button>
+      </div>
+      <div class="or-line"><span>或粘贴配对码</span></div>
+      <div class="form-row">
+        <label>配对码 / 直连链接</label>
+        <textarea class="field area" id="pairCodeIn" rows="2" placeholder="粘贴 GOAT1:... 加密码或扫码链接"></textarea>
+      </div>
+      <div class="form-grid">
+        <div class="form-row" id="pairPassRow">
+          <label>配对口令（仅 GOAT1 码需要）</label>
+          <input class="field" id="pairPassIn" type="password" placeholder="免口令码可留空">
+        </div>
+        <div class="form-row">
+          <label>本机名称</label>
+          <input class="field" id="pairDeviceIn" placeholder="例如 Android 手机">
+        </div>
+      </div>
+      <button class="btn-outline wide" type="submit" id="btnPairConnect">用配对码接入</button>
+      <div class="setup-tip">首次配好任意一台设备后，点左下角「配对」出码，手机/平板扫一下 1 秒接入，之后永久免登。</div>
+    </form>
+
+    <!-- Tab 2: 腾讯云 COS 手动 -->
+    <form class="setup-form" id="cosForm" hidden>
       <div class="form-row">
         <label>存储桶名 (Bucket-APPID)</label>
         <input class="field" id="cfgBucket" placeholder="例如 transfer-goat-1300000000" required autocomplete="off">
@@ -94,26 +122,6 @@
       </div>
       <button class="btn-primary wide" type="submit" id="btnCosConnect">验证并接入云空间</button>
       <div class="setup-tip">首次配置请按 README 建私有桶 + 开 CORS（暴露 ETag）+ 建单桶权限子密钥。</div>
-    </form>
-
-    <!-- Tab 2: 配对码接入 -->
-    <form class="setup-form" id="pairForm" hidden>
-      <div class="form-row">
-        <label>配对码（在已接入设备上生成）</label>
-        <textarea class="field area" id="pairCodeIn" rows="3" placeholder="粘贴 GOAT1:... 开头的加密配对码" required></textarea>
-      </div>
-      <div class="form-grid">
-        <div class="form-row">
-          <label>配对口令</label>
-          <input class="field" id="pairPassIn" type="password" placeholder="生成时设的短口令" required>
-        </div>
-        <div class="form-row">
-          <label>本机名称</label>
-          <input class="field" id="pairDeviceIn" placeholder="例如 Android 手机">
-        </div>
-      </div>
-      <button class="btn-primary wide" type="submit" id="btnPairConnect">解密并接入</button>
-      <div class="setup-tip">配对码使用 PBKDF2 + AES-GCM 端到端加密，不用在手机上手抄长密钥。</div>
     </form>
 
     <!-- Tab 3: 本地试用 -->
@@ -290,29 +298,53 @@
   <div class="aside-mask" id="asideMask" hidden></div>
 </div>
 
-<!-- ================= 配对码弹窗 ================= -->
+<!-- ================= 配对码 / 二维码弹窗 ================= -->
 <div class="overlay" id="pairModal" hidden>
   <div class="sheet">
-    <h3>添加新设备（加密配对码）</h3>
-    <p class="sub">设一个临时短口令，把下面配对码发给你的手机或 iPad，粘贴即可接入（最多建议 5 台）。</p>
-    <div class="form-row">
-      <label>临时配对口令</label>
-      <input class="field" id="genPass" placeholder="例如 4–8 位口令" autocomplete="off">
+    <h3>添加新设备（扫一下 1 秒接入）</h3>
+    <p class="sub">iPad / 手机用系统相机扫一扫直接进网页版；安卓客户端点「扫一扫」对准此码即可，全程 0 打字。</p>
+    <div class="qr-box">
+      <canvas id="qrCanvas"></canvas>
     </div>
-    <div class="sheet-acts" style="margin-top:10px;margin-bottom:10px">
-      <button class="btn-primary wide" id="btnGenCode">生成加密配对码</button>
-    </div>
-    <div id="genOutBox" hidden>
-      <textarea class="field area mono" id="genCodeOut" rows="3" readonly></textarea>
-      <div class="sheet-acts" style="margin-top:10px">
-        <button class="btn-outline" id="btnCopyCode">复制配对码</button>
+    <div class="qr-warn">当面自用直连码（含本桶子密钥，请勿截图发给陌生人）</div>
+    <details class="enc-fold">
+      <summary>需要远程文字发送？生成带口令加密配对码</summary>
+      <div class="form-row" style="margin-top:10px">
+        <label>临时配对口令（至少 4 位）</label>
+        <input class="field" id="genPass" placeholder="例如 4–8 位口令" autocomplete="off">
       </div>
-    </div>
+      <div style="margin-top:9px">
+        <button class="btn-outline wide" id="btnGenCode">生成加密配对码 (GOAT1)</button>
+      </div>
+      <div id="genOutBox" hidden style="margin-top:9px">
+        <textarea class="field area mono" id="genCodeOut" rows="3" readonly></textarea>
+        <div class="sheet-acts" style="margin-top:8px">
+          <button class="btn-primary" id="btnCopyCode">复制加密配对码</button>
+        </div>
+      </div>
+    </details>
     <div class="sheet-acts">
       <button class="btn-ghost" id="btnPairClose">关闭</button>
     </div>
   </div>
 </div>
+
+<!-- ================= 摄像头扫码弹窗 ================= -->
+<div class="overlay" id="scanModal" hidden>
+  <div class="sheet">
+    <h3>扫描设备配对二维码</h3>
+    <p class="sub" id="scanHint">把镜头对准电脑或另一台手机屏幕上的二维码</p>
+    <div class="scan-stage">
+      <video id="scanVideo" playsinline muted autoplay></video>
+      <div class="scan-frame"></div>
+    </div>
+    <div class="sheet-acts">
+      <button class="btn-outline" id="btnScanPickPhoto">改从相册选图</button>
+      <button class="btn-ghost" id="btnScanClose">取消</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="qrPhotoPicker" accept="image/*" hidden>
 
 <!-- ================= 安装为 App 引导弹窗 ================= -->
 <div class="overlay" id="installModal" hidden>
@@ -348,6 +380,7 @@
 <input type="file" id="filePicker" multiple hidden>
 <div class="toast" id="toast"></div>
 
+<script src="./qr.js"></script>
 <script src="./cos.js"></script>
 <script src="./app.js"></script>
 </body>

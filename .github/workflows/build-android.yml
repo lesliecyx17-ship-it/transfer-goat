@@ -29,7 +29,7 @@ jobs:
       - name: Prepare Capacitor Android project
         run: |
           mkdir -p /tmp/cap-build/www/icons
-          cp index.html app.css cos.js app.js manifest.json /tmp/cap-build/www/
+          cp index.html app.css qr.js cos.js app.js manifest.json /tmp/cap-build/www/
           cp icons/icon.svg icons/icon-192.png icons/icon-512.png /tmp/cap-build/www/icons/
           cd /tmp/cap-build
           npm init -y
@@ -93,6 +93,14 @@ jobs:
                   'name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">\n' + dark_items
               )
               styles.write_text(txt, encoding='utf-8')
+
+          # Add CAMERA permission so in-app QR scanner works cleanly on Android
+          manifest = Path('/tmp/cap-build/android/app/src/main/AndroidManifest.xml')
+          mtxt = manifest.read_text(encoding='utf-8')
+          cam_perm = '    <uses-permission android:name="android.permission.CAMERA" />'
+          if 'android.permission.CAMERA' not in mtxt:
+              mtxt = mtxt.replace('<application', cam_perm + '\n\n    <application', 1)
+              manifest.write_text(mtxt, encoding='utf-8')
           PY
 
       - name: Build Android APK
