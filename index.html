@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0a0b0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="传输GOAT">
+<title>传输GOAT · 云直连</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body data-mview="list">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4.2-4.2"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><circle cx="8.7" cy="9.7" r="1.4"/><path d="M21 14.5l-4.6-4.6L6 20"/></symbol>
+  <symbol id="i-clip" viewBox="0 0 24 24"><rect x="8" y="2.5" width="8" height="4" rx="1.2"/><path d="M16 4.5h2a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h2"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10.5l4.5 4.5 4.5-4.5M4.5 20h15"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6.5L9.2 17.3 4 12.1"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="11" rx="1.8"/><path d="M2 19.5h20"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M11 18.5h2"/></symbol>
+  <symbol id="i-tablet" viewBox="0 0 24 24"><rect x="4.5" y="2.5" width="15" height="19" rx="2.2"/><path d="M11 18.5h2"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.5A1.5 1.5 0 0 0 13.5 4H5.5A1.5 1.5 0 0 0 4 5.5v8A1.5 1.5 0 0 0 5.5 15H7"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M15.5 4.5l4 4L8 20H4v-4L15.5 4.5z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h3.6l2 2h7.4a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-9z"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1.4"/><path d="M5 8.5v10A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-10M10 12h4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3.5 6.5h17M8.5 6.5V4.5h7v2M6 6.5l1 13.5h10l1-13.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M15 4.5l4.5 4.5-3.2 3.2-.6 4.1-3-3-5.2 5.2M12.7 13.3l-3-3 4.1-.6L17 6.5"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11 11l8.5-8.5M16 6l2.5 2.5M13.5 8.5L16 11"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18.5h10.5a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.6 8.8 4.2 4.2 0 0 0 7 18.5z"/></symbol>
+  <symbol id="i-app" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.6"/><rect x="13" y="4" width="7" height="7" rx="1.6"/><rect x="4" y="13" width="7" height="7" rx="1.6"/><path d="M16.5 13.5v6M13.5 16.5h6"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 18.5L4 20l4.2-1.1A8.5 8.5 0 1 0 5 18.5z"/></symbol>
+</defs></svg>
+
+<!-- ================= 连接 / 配对页 ================= -->
+<div id="setup" class="setup" hidden>
+  <div class="setup-card">
+    <div class="setup-head">
+      <div class="logo big">
+        <svg viewBox="0 0 24 24"><path d="M4.5 9h13l-3-3M19.5 15h-13l3 3" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h1>传输GOAT · 云直连</h1>
+      <p>多设备多聊天入口互传 · 腾讯云 COS 直连 · 0 代理额度</p>
+    </div>
+
+    <div class="tabs" id="setupTabs">
+      <button class="tab on" data-tab="cos">腾讯云 COS</button>
+      <button class="tab" data-tab="pair">配对码接入</button>
+      <button class="tab" data-tab="demo">本地试用</button>
+    </div>
+
+    <!-- Tab 1: 腾讯云 COS -->
+    <form class="setup-form" id="cosForm">
+      <div class="form-row">
+        <label>存储桶名 (Bucket-APPID)</label>
+        <input class="field" id="cfgBucket" placeholder="例如 transfer-goat-1300000000" required autocomplete="off">
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>机房地域 (Region)</label>
+          <select class="field" id="cfgRegion">
+            <option value="ap-chongqing" selected>重庆 (ap-chongqing)</option>
+            <option value="ap-chengdu">成都 (ap-chengdu)</option>
+            <option value="ap-guangzhou">广州 (ap-guangzhou)</option>
+            <option value="ap-shanghai">上海 (ap-shanghai)</option>
+            <option value="ap-beijing">北京 (ap-beijing)</option>
+            <option value="ap-nanjing">南京 (ap-nanjing)</option>
+            <option value="ap-hongkong">香港 (ap-hongkong)</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>本机名称</label>
+          <input class="field" id="cfgDevice" placeholder="例如 Windows 电脑" autocomplete="off">
+        </div>
+      </div>
+      <div class="form-row">
+        <label>子账号 SecretId</label>
+        <input class="field" id="cfgSid" placeholder="AKID..." required autocomplete="off">
+      </div>
+      <div class="form-row">
+        <label>子账号 SecretKey</label>
+        <input class="field" id="cfgSkey" type="password" placeholder="仅存于本机浏览器，不上传第三方" required autocomplete="off">
+      </div>
+      <button class="btn-primary wide" type="submit" id="btnCosConnect">验证并接入云空间</button>
+      <div class="setup-tip">首次配置请按 README 建私有桶 + 开 CORS（暴露 ETag）+ 建单桶权限子密钥。</div>
+    </form>
+
+    <!-- Tab 2: 配对码接入 -->
+    <form class="setup-form" id="pairForm" hidden>
+      <div class="form-row">
+        <label>配对码（在已接入设备上生成）</label>
+        <textarea class="field area" id="pairCodeIn" rows="3" placeholder="粘贴 GOAT1:... 开头的加密配对码" required></textarea>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>配对口令</label>
+          <input class="field" id="pairPassIn" type="password" placeholder="生成时设的短口令" required>
+        </div>
+        <div class="form-row">
+          <label>本机名称</label>
+          <input class="field" id="pairDeviceIn" placeholder="例如 Android 手机">
+        </div>
+      </div>
+      <button class="btn-primary wide" type="submit" id="btnPairConnect">解密并接入</button>
+      <div class="setup-tip">配对码使用 PBKDF2 + AES-GCM 端到端加密，不用在手机上手抄长密钥。</div>
+    </form>
+
+    <!-- Tab 3: 本地试用 -->
+    <div class="setup-form" id="demoPane" hidden>
+      <div class="demo-box">
+        <strong>无需腾讯云账号，先体验完整界面</strong>
+        <p>数据存在当前浏览器 IndexedDB 里，可立刻测试多聊天入口、自动缩略图、拖拽/粘贴发图、全局搜索。配好 COS 后随时一键切换。</p>
+      </div>
+      <button class="btn-primary wide" type="button" id="btnStartDemo">进入本地试用空间</button>
+    </div>
+
+    <div class="login-err" id="setupErr"></div>
+  </div>
+</div>
+
+<!-- ================= 主界面 ================= -->
+<div class="app" id="app" hidden>
+
+  <!-- 左侧：类 Agent 多聊天入口 -->
+  <aside class="rail">
+    <div class="rail-top">
+      <div class="brand">
+        <div class="logo">
+          <svg viewBox="0 0 24 24"><path d="M4.5 9h13l-3-3M19.5 15h-13l3 3" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <h1>传输GOAT</h1>
+        <span class="badge-mode" id="modeBadge">COS</span>
+        <div class="brand-acts">
+          <button class="icon-btn sm" id="btnSync" title="立即同步"><svg class="i sm"><use href="#i-sync"/></svg></button>
+          <button class="icon-btn sm" id="btnInstallRail" title="安装为 App" hidden><svg class="i sm"><use href="#i-app"/></svg></button>
+          <button class="icon-btn sm mobile-only" id="btnMobileInfo" title="设备与配对"><svg class="i sm"><use href="#i-info"/></svg></button>
+        </div>
+      </div>
+
+      <button class="new-btn" id="btnNew">
+        <svg class="i sm"><use href="#i-plus"/></svg>新建对话入口
+      </button>
+
+      <label class="search">
+        <svg class="i sm"><use href="#i-search"/></svg>
+        <input id="q" placeholder="搜索对话、文字、文件名" autocomplete="off">
+      </label>
+
+      <div class="filters" id="filters">
+        <button class="chip on" data-f="all">全部</button>
+        <button class="chip" data-f="pinned">置顶</button>
+        <button class="chip" data-f="files">含文件</button>
+        <button class="chip" data-f="archived">已归档</button>
+      </div>
+    </div>
+
+    <div class="list" id="railList"></div>
+
+    <div class="rail-bot">
+      <div class="me" id="btnMeBar" title="点击管理设备与配对">
+        <span class="dot on" id="syncDot"></span>
+        <div class="me-txt">
+          <div class="me-name" id="meName">这台设备</div>
+          <div class="me-sub" id="meSub">已连接</div>
+        </div>
+        <button class="mini-pill" id="btnPairOpen" title="生成设备配对码"><svg class="i xs"><use href="#i-key"/></svg>配对</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 中间：对话消息流 -->
+  <main class="main" id="main">
+    <div class="mhead">
+      <button class="back-btn" id="btnBack" aria-label="返回">
+        <svg class="i"><use href="#i-back"/></svg>
+      </button>
+      <div class="mhead-txt">
+        <div class="mhead-title">
+          <span id="mTitle">选择或新建一个对话</span>
+          <button class="rename" id="btnRename" hidden aria-label="重命名">
+            <svg class="i xs"><use href="#i-pencil"/></svg>
+          </button>
+        </div>
+        <div class="mhead-meta" id="mMeta"></div>
+      </div>
+      <div class="mhead-acts">
+        <button class="icon-btn" id="btnPin" hidden title="置顶 / 取消置顶">
+          <svg class="i sm"><use href="#i-pin"/></svg>
+        </button>
+        <button class="icon-btn" id="btnArchive" hidden title="归档 / 恢复">
+          <svg class="i sm"><use href="#i-archive"/></svg>
+        </button>
+        <button class="icon-btn mobile-only" id="btnHeadInfo" title="设备与配对">
+          <svg class="i sm"><use href="#i-info"/></svg>
+        </button>
+        <button class="icon-btn danger" id="btnDelete" hidden title="删除此对话及文件">
+          <svg class="i sm"><use href="#i-trash"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="stream" id="stream"><div class="stream-in" id="streamIn"></div></div>
+
+    <div class="composer" id="composer" hidden>
+      <div class="composer-in">
+        <textarea id="ta" rows="1" placeholder="输入文字、Ctrl+V 粘贴截图，或把文件拖进来…"></textarea>
+        <div class="crow">
+          <button class="icon-btn" id="btnFile" title="发送任意文件">
+            <svg class="i"><use href="#i-plus"/></svg>
+          </button>
+          <button class="icon-btn" id="btnImg" title="图片 / 视频（自动压缩略图）">
+            <svg class="i"><use href="#i-image"/></svg>
+          </button>
+          <button class="icon-btn" id="btnClip" title="一键发送剪贴板">
+            <svg class="i"><use href="#i-clip"/></svg>
+          </button>
+          <span class="hint">Ctrl+Enter 发送 · 支持粘贴图片</span>
+          <button class="send-btn" id="btnSend" aria-label="发送">
+            <svg class="i"><use href="#i-send"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="empty" id="empty" hidden>
+      <div class="empty-ico"><svg class="i"><use href="#i-chat"/></svg></div>
+      <p>像 Agent 一样管理你的跨设备传输</p>
+      <span>每个主题开一个独立对话入口，手机/iPad/电脑云端直连互传，关机也能收发。</span>
+      <button class="btn-primary" id="btnNew2">开启第一个对话</button>
+    </div>
+
+    <div class="drop" id="drop">
+      <span><svg class="i"><use href="#i-folder"/></svg>松手发送到当前对话</span>
+    </div>
+  </main>
+
+  <!-- 右侧：设备 / COS 费用 / 配对（移动端作为抽屉） -->
+  <aside class="aside" id="aside">
+    <div class="aside-head mobile-only">
+      <span>空间与设备</span>
+      <button class="icon-btn sm" id="btnCloseAside"><svg class="i sm"><use href="#i-x"/></svg></button>
+    </div>
+
+    <div class="asec">
+      <div class="asec-h">云连接</div>
+      <div class="kv"><span class="k">通道</span><span class="v" id="cMode">—</span></div>
+      <div class="kv"><span class="k">主机</span><span class="v mono" id="cHost">—</span></div>
+      <div class="kv"><span class="k">同步</span><span class="v" id="cSync">—</span></div>
+    </div>
+
+    <div class="asec">
+      <div class="asec-h">设备 <span id="devCount">(0/5)</span></div>
+      <div id="devList"></div>
+    </div>
+
+    <div class="asec">
+      <div class="asec-h">COS 存储与估算费用</div>
+      <div class="store-num">
+        <div class="store-big" id="storeUsed">0<small>MB</small></div>
+        <div class="store-pct" id="storeCost">≈ ¥0.00/月</div>
+      </div>
+      <div class="store-bar"><i id="storeBar" style="width:0%;background:linear-gradient(90deg,#5b8cff,#7aa2ff)"></i></div>
+      <div class="store-legend"><span id="storeLegend">0 个文件 · 上行免费</span></div>
+    </div>
+
+    <div class="asec">
+      <div class="asec-h">当前对话</div>
+      <div class="kv"><span class="k">创建</span><span class="v" id="aCreated">—</span></div>
+      <div class="kv"><span class="k">消息</span><span class="v" id="aContent">—</span></div>
+      <div class="kv"><span class="k">体积</span><span class="v" id="aSize">—</span></div>
+    </div>
+
+    <div class="asec acts-col">
+      <button class="btn-primary wide" id="btnPairAside">生成新设备配对码</button>
+      <button class="btn-outline wide" id="btnInstallAside">安装为桌面 / 手机 App</button>
+      <button class="btn-ghost wide" id="btnSwitchSpace">切换 / 重配云空间</button>
+    </div>
+  </aside>
+  <div class="aside-mask" id="asideMask" hidden></div>
+</div>
+
+<!-- ================= 配对码弹窗 ================= -->
+<div class="overlay" id="pairModal" hidden>
+  <div class="sheet">
+    <h3>添加新设备（加密配对码）</h3>
+    <p class="sub">设一个临时短口令，把下面配对码发给你的手机或 iPad，粘贴即可接入（最多建议 5 台）。</p>
+    <div class="form-row">
+      <label>临时配对口令</label>
+      <input class="field" id="genPass" placeholder="例如 4–8 位口令" autocomplete="off">
+    </div>
+    <div class="sheet-acts" style="margin-top:10px;margin-bottom:10px">
+      <button class="btn-primary wide" id="btnGenCode">生成加密配对码</button>
+    </div>
+    <div id="genOutBox" hidden>
+      <textarea class="field area mono" id="genCodeOut" rows="3" readonly></textarea>
+      <div class="sheet-acts" style="margin-top:10px">
+        <button class="btn-outline" id="btnCopyCode">复制配对码</button>
+      </div>
+    </div>
+    <div class="sheet-acts">
+      <button class="btn-ghost" id="btnPairClose">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 安装为 App 引导弹窗 ================= -->
+<div class="overlay" id="installModal" hidden>
+  <div class="sheet">
+    <h3>安装为独立 App</h3>
+    <p class="sub">安装后桌面独立图标、全屏无地址栏，Android 支持系统「分享 → 传输GOAT」直达。</p>
+    <div class="install-steps">
+      <div><strong>Android（Chrome / Edge）：</strong>右上角菜单 →「添加到主屏幕」或「安装应用」。</div>
+      <div><strong>iPhone / iPad（Safari）：</strong>底部「分享」图标 →「添加到主屏幕」。</div>
+      <div><strong>Windows / Mac（Chrome / Edge）：</strong>地址栏右侧「安装」图标。</div>
+    </div>
+    <div class="sheet-acts">
+      <button class="btn-primary" id="btnInstallNow" hidden>立即安装</button>
+      <button class="btn-ghost" id="btnInstallClose">知道了</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 原图灯箱 ================= -->
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lb-top">
+    <span class="lb-name" id="lbName"></span>
+    <div class="lb-acts">
+      <a class="btn-primary" id="lbDownload" target="_blank" rel="noopener">下载原图</a>
+      <button class="icon-btn" id="lbClose" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+  </div>
+  <div class="lb-body">
+    <img id="lbImg" alt="">
+  </div>
+</div>
+
+<input type="file" id="filePicker" multiple hidden>
+<div class="toast" id="toast"></div>
+
+<script src="./cos.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
