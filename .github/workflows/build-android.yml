@@ -101,6 +101,16 @@ jobs:
           if 'android.permission.CAMERA' not in mtxt:
               mtxt = mtxt.replace('<application', cam_perm + '\n\n    <application', 1)
               manifest.write_text(mtxt, encoding='utf-8')
+
+          # Auto-bump Android versionCode & versionName on every build
+          import os, re
+          run_num = int(os.environ.get('GITHUB_RUN_NUMBER', '1'))
+          gradle = Path('/tmp/cap-build/android/app/build.gradle')
+          gtxt = gradle.read_text(encoding='utf-8')
+          gtxt = re.sub(r'versionCode\s+\d+', f'versionCode {run_num}', gtxt)
+          gtxt = re.sub(r'versionName\s+"[^"]+"', f'versionName "1.0.{run_num}"', gtxt)
+          gradle.write_text(gtxt, encoding='utf-8')
+          print(f'Stamped Android versionCode={run_num} versionName=1.0.{run_num}')
           PY
 
       - name: Build Android APK
@@ -121,10 +131,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          VER="1.0.${GITHUB_RUN_NUMBER}"
           if gh release view android-latest >/dev/null 2>&1; then
+            gh release edit android-latest --title "传输GOAT Android 安装包 (v${VER})" \
+              --notes "当前版本：v${VER}（versionCode=${GITHUB_RUN_NUMBER}）。内置离线前端壳 + 二维码扫码，直连重庆腾讯云 COS（0 代理额度）。请确保 COS 跨域 CORS 的 Origin 包含 https://localhost 。"
             gh release upload android-latest TransferGOAT-android.apk --clobber
           else
             gh release create android-latest TransferGOAT-android.apk \
-              --title "传输GOAT Android 安装包" \
-              --notes "内置离线前端壳，手机不开梯子也能秒开，直连重庆腾讯云 COS（0 代理额度）。首次安装前请在 COS 跨域 CORS 的 Origin 中加上 https://localhost 。"
+              --title "传输GOAT Android 安装包 (v${VER})" \
+              --notes "当前版本：v${VER}（versionCode=${GITHUB_RUN_NUMBER}）。内置离线前端壳 + 二维码扫码，直连重庆腾讯云 COS（0 代理额度）。请确保 COS 跨域 CORS 的 Origin 包含 https://localhost 。"
           fi
