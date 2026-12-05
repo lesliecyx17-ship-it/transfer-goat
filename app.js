@@ -1472,14 +1472,25 @@
     }
   }
 
+  function decodeQrFromCanvas(canvas) {
+    if (typeof window.jsQR !== 'function') return null;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const hit = window.jsQR(imgData.data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
+    return hit ? hit.data : null;
+  }
+
   async function startCameraScan() {
     $('#setupErr').textContent = '';
-    if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) {
-      toast('当前浏览器不支持内置镜头扫码，请直接用手机系统相机扫二维码，或选相册图片');
+    const hasNative = 'BarcodeDetector' in window;
+    const hasJsQr = typeof window.jsQR === 'function';
+    if ((!hasNative && !hasJsQr) || !navigator.mediaDevices?.getUserMedia) {
+      toast('当前环境无法调用镜头，请点「从相册选二维码图片」或用系统相机扫屏幕');
       return;
     }
     try {
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+      const detector = hasNative ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
+      const offCanvas = document.createElement('canvas');
       scanStream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' } },
         audio: false
@@ -1489,17 +1500,30 @@
       await video.play();
       $('#scanModal').hidden = false;
 
-      const tick = async () => {
+      let lastCheck = 0;
+      const tick = async (ts) => {
         if (!scanStream) return;
-        try {
-          if (video.readyState >= 2) {
-            const codes = await detector.detect(video);
-            if (codes && codes.length && codes[0].rawValue) {
-              await handleQrDetected(codes[0].rawValue);
+        if (ts - lastCheck >= 140 && video.readyState >= 2 && video.videoWidth > 0) {
+          lastCheck = ts;
+          try {
+            let found = null;
+            if (detector) {
+              const codes = await detector.detect(video);
+              if (codes && codes.length && codes[0].rawValue) found = codes[0].rawValue;
+            }
+            if (!found && hasJsQr) {
+              const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+              offCanvas.width = Math.round(video.videoWidth * scale);
+              offCanvas.height = Math.round(video.videoHeight * scale);
+              offCanvas.getContext('2d').drawImage(video, 0, 0, offCanvas.width, offCanvas.height);
+              found = decodeQrFromCanvas(offCanvas);
+            }
+            if (found) {
+              await handleQrDetected(found);
               return;
             }
-          }
-        } catch {}
+          } catch {}
+        }
         scanRaf = requestAnimationFrame(tick);
       };
       scanRaf = requestAnimationFrame(tick);
@@ -1511,18 +1535,29 @@
 
   async function scanQrFromPhotoFile(file) {
     if (!file) return;
-    if (!('BarcodeDetector' in window)) {
-      return toast('当前浏览器不支持相册识码，请用系统相机直接扫屏幕二维码');
-    }
     try {
-      const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
       const bmp = await createImageBitmap(file);
-      const codes = await detector.detect(bmp);
+      let found = null;
+      if ('BarcodeDetector' in window) {
+        try {
+          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+          const codes = await detector.detect(bmp);
+          if (codes && codes.length && codes[0].rawValue) found = codes[0].rawValue;
+        } catch {}
+      }
+      if (!found && typeof window.jsQR === 'function') {
+        const cv = document.createElement('canvas');
+        const scale = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+        cv.width = Math.round(bmp.width * scale);
+        cv.height = Math.round(bmp.height * scale);
+        cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+        found = decodeQrFromCanvas(cv);
+      }
       bmp.close();
-      if (!codes || !codes.length || !codes[0].rawValue) {
+      if (!found) {
         return toast('图片里没有识别到二维码');
       }
-      await handleQrDetected(codes[0].rawValue);
+      await handleQrDetected(found);
     } catch (err) {
       toast('识码失败：' + (err.message || '请重试'));
     }

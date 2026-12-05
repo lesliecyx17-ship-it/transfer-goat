@@ -279,7 +279,7 @@ select.field{padding-right:8px}
 .or-line{display:flex;align-items:center;gap:10px;font-size:11px;color:var(--txt-3);margin:2px 0}
 .or-line::before,.or-line::after{content:"";flex:1;height:1px;background:var(--line)}
 .qr-box{display:grid;place-items:center;padding:14px;background:#fff;border-radius:12px;margin:4px auto 8px;width:fit-content}
-.qr-box canvas{display:block;max-width:248px;height:auto;image-rendering:pixelated}
+.qr-box canvas{display:block;max-width:268px;height:auto;image-rendering:pixelated}
 .qr-warn{font-size:11px;color:var(--warn);text-align:center;line-height:1.5;margin-bottom:10px}
 .enc-fold{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#0d0f12;font-size:12px;color:var(--txt-2)}
 .enc-fold summary{cursor:pointer;user-select:none;color:var(--txt-2);font-weight:550}
