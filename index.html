@@ -42,6 +42,7 @@
   <symbol id="i-devices" viewBox="0 0 24 24"><rect x="3" y="5" width="12" height="9" rx="1.6"/><path d="M6.5 17h5"/><rect x="15" y="9" width="6" height="10" rx="1.4"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
 </defs></svg>
 
 <!-- ================= 连接 / 配对页 ================= -->
@@ -388,6 +389,19 @@
       <button class="btn-solid" id="btnInstallNow" hidden>立即安装</button>
       <button class="btn-ghost" id="btnInstallClose">知道了</button>
     </div>
+  </div>
+</div>
+
+<!-- ================= 侧边栏对话长按/右键操作菜单 ================= -->
+<div class="action-overlay" id="threadMenu" hidden>
+  <div class="action-sheet">
+    <div class="action-head" id="tmTitle">对话操作</div>
+    <button class="action-item" id="tmPin"><svg class="i sm"><use href="#i-pin"/></svg><span id="tmPinTxt">置顶</span></button>
+    <button class="action-item" id="tmRename"><svg class="i sm"><use href="#i-pencil"/></svg><span>重命名</span></button>
+    <button class="action-item" id="tmArchive"><svg class="i sm"><use href="#i-archive"/></svg><span id="tmArchiveTxt">归档</span></button>
+    <div class="action-sep"></div>
+    <button class="action-item danger" id="tmDelete"><svg class="i sm"><use href="#i-trash"/></svg><span>删除对话及云文件</span></button>
+    <button class="action-cancel" id="tmCancel">取消</button>
   </div>
 </div>
 

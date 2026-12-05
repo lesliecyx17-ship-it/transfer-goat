@@ -744,11 +744,56 @@
   }
 
   window.addEventListener('popstate', () => {
+    if (!$('#threadMenu').hidden) { closeThreadMenu(); return; }
     if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lbImg').src = ''; return; }
     if ($('#aside').classList.contains('open')) { toggleAside(false); return; }
     if (document.body.classList.contains('drawer-open')) { setDrawer(false); return; }
     if (S.activeId) { S.activeId = null; renderRail(); renderMain(); }
   });
+
+  /* ============================== Thread Action Sheet (Long-Press / Right-Click) ============================== */
+  let menuTid = null;
+  function openThreadMenu(tid) {
+    const t = S.threads.get(tid);
+    if (!t) return;
+    menuTid = tid;
+    $('#tmTitle').textContent = t.title;
+    $('#tmPinTxt').textContent = t.pinned ? '取消置顶' : '置顶对话';
+    $('#tmArchiveTxt').textContent = t.archived ? '取消归档' : '归档对话';
+    $('#threadMenu').hidden = false;
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+  }
+  function closeThreadMenu() {
+    menuTid = null;
+    $('#threadMenu').hidden = true;
+  }
+  $('#tmCancel').onclick = closeThreadMenu;
+  $('#threadMenu').onclick = (e) => { if (e.target === $('#threadMenu')) closeThreadMenu(); };
+  $('#tmPin').onclick = () => {
+    const tid = menuTid; closeThreadMenu();
+    const t = S.threads.get(tid);
+    if (!t) return;
+    updateThreadMeta(tid, { pinned: !t.pinned });
+    toast(!t.pinned ? '已置顶' : '已取消置顶');
+  };
+  $('#tmRename').onclick = () => {
+    const tid = menuTid; closeThreadMenu();
+    const t = S.threads.get(tid);
+    if (!t) return;
+    const next = prompt('修改对话名称', t.title || '');
+    if (next && next.trim()) updateThreadMeta(tid, { title: next.trim(), autoTitle: false });
+  };
+  $('#tmArchive').onclick = () => {
+    const tid = menuTid; closeThreadMenu();
+    const t = S.threads.get(tid);
+    if (!t) return;
+    updateThreadMeta(tid, { archived: !t.archived });
+    toast(!t.archived ? '已归档' : '已恢复到全部');
+  };
+  $('#tmDelete').onclick = () => {
+    const tid = menuTid; closeThreadMenu();
+    if (tid) deleteThread(tid);
+  };
 
   /* ============================== Rail & Search ============================== */
   function isUnread(t) {
@@ -779,15 +824,57 @@
     box.innerHTML = list.map(t => {
       const pin = t.pinned ? `<span class="item-pin"><svg class="i xs"><use href="#i-pin"/></svg></span>` : '';
       const unread = isUnread(t) ? `<span class="unread-dot"></span>` : '';
-      return `<button class="item${t.id === S.activeId ? ' on' : ''}" data-id="${t.id}">
+      return `<div class="item${t.id === S.activeId ? ' on' : ''}" role="button" tabindex="0" data-id="${t.id}">
         ${pin}
         <span class="item-body">
           <span class="item-title">${esc(t.title)}</span>
         </span>
         ${unread}
-      </button>`;
+        <button class="item-more" type="button" data-more="${t.id}" title="更多操作" aria-label="更多操作"><svg class="i xs"><use href="#i-more"/></svg></button>
+      </div>`;
     }).join('');
-    box.querySelectorAll('.item').forEach(b => b.onclick = () => openThread(b.dataset.id));
+
+    box.querySelectorAll('.item').forEach(row => {
+      const tid = row.dataset.id;
+      let lpTimer = null;
+      let lpFired = false;
+      let sx = 0, sy = 0;
+
+      row.addEventListener('touchstart', (e) => {
+        if (e.target.closest('.item-more') || e.touches.length !== 1) return;
+        lpFired = false;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        clearTimeout(lpTimer);
+        lpTimer = setTimeout(() => {
+          lpFired = true;
+          openThreadMenu(tid);
+        }, 420);
+      }, { passive: true });
+
+      row.addEventListener('touchmove', (e) => {
+        if (!lpTimer || !e.touches.length) return;
+        if (Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) {
+          clearTimeout(lpTimer);
+          lpTimer = null;
+        }
+      }, { passive: true });
+
+      const cancelLp = () => { clearTimeout(lpTimer); lpTimer = null; };
+      row.addEventListener('touchend', cancelLp, { passive: true });
+      row.addEventListener('touchcancel', cancelLp, { passive: true });
+
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        openThreadMenu(tid);
+      });
+
+      row.onclick = (e) => {
+        if (lpFired) { lpFired = false; return; }
+        if (e.target.closest('.item-more')) { e.stopPropagation(); openThreadMenu(tid); return; }
+        openThread(tid);
+      };
+    });
   }
 
   function renderLocalSearch() {
@@ -1491,6 +1578,7 @@
       $('#pairModal').hidden = true;
       $('#installModal').hidden = true;
       $('#lightbox').hidden = true;
+      closeThreadMenu();
       stopScanner();
       setDrawer(false);
       toggleAside(false);
