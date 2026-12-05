@@ -43,7 +43,7 @@ jobs:
               "androidScheme": "https"
             },
             "android": {
-              "backgroundColor": "#0a0b0d"
+              "backgroundColor": "#efeee8"
             }
           }
           EOF
@@ -79,20 +79,51 @@ jobs:
               for name in ('ic_launcher.png', 'ic_launcher_round.png'):
                   resized.save(d / name, 'PNG')
 
-          # Patch existing styles.xml safely for dark status & navigation bar
+          # Set warm cream palette in colors.xml + styles.xml + MainActivity.java (100% effective across all Android ROMs)
+          colors = res / 'values' / 'colors.xml'
+          colors.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="colorPrimary">#efeee8</color>
+              <color name="colorPrimaryDark">#efeee8</color>
+              <color name="colorAccent">#d97757</color>
+          </resources>
+          ''', encoding='utf-8')
+
           styles = res / 'values' / 'styles.xml'
           txt = styles.read_text(encoding='utf-8')
-          dark_items = (
-              '        <item name="android:statusBarColor">#0a0b0d</item>\n'
-              '        <item name="android:navigationBarColor">#0a0b0d</item>\n'
-              '        <item name="android:windowBackground">#0a0b0d</item>\n'
+          bar_items = (
+              '        <item name="android:statusBarColor">#efeee8</item>\n'
+              '        <item name="android:navigationBarColor">#faf9f5</item>\n'
+              '        <item name="android:windowLightStatusBar">true</item>\n'
+              '        <item name="android:windowLightNavigationBar">true</item>\n'
+              '        <item name="android:windowBackground">#efeee8</item>\n'
           )
-          if 'AppTheme.NoActionBar">' in txt and 'statusBarColor' not in txt:
-              txt = txt.replace(
-                  'name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">',
-                  'name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">\n' + dark_items
-              )
+          if 'statusBarColor' not in txt:
+              txt = txt.replace('</style>', bar_items + '    </style>', 2)
               styles.write_text(txt, encoding='utf-8')
+
+          main_act = Path('/tmp/cap-build/android/app/src/main/java/com/transfergoat/app/MainActivity.java')
+          main_act.write_text('''package com.transfergoat.app;
+
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.Window;
+          import androidx.core.view.WindowInsetsControllerCompat;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  Window w = getWindow();
+                  w.setStatusBarColor(Color.parseColor("#efeee8"));
+                  w.setNavigationBarColor(Color.parseColor("#faf9f5"));
+                  WindowInsetsControllerCompat ctrl = new WindowInsetsControllerCompat(w, w.getDecorView());
+                  ctrl.setAppearanceLightStatusBars(true);
+                  ctrl.setAppearanceLightNavigationBars(true);
+              }
+          }
+          ''', encoding='utf-8')
 
           # Add CAMERA permission so in-app QR scanner works cleanly on Android
           manifest = Path('/tmp/cap-build/android/app/src/main/AndroidManifest.xml')

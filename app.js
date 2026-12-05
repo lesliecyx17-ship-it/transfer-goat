@@ -6,16 +6,18 @@
   const CFG_KEY = 'goat_cloud_cfg_v1';
   const DEV_KEY = 'goat_cloud_device_v1';
   const READ_KEY = 'goat_cloud_read_v1';
+  const THEME_KEY = 'goat_cloud_theme_v1';
   const CACHE_PREFIX = 'goat_cloud_cache_v1_';
+  const WEB_BASE = 'https://lesliecyx17-ship-it.github.io/transfer-goat/';
 
   const IMG_RE = /^image\/(jpeg|png|gif|webp|avif|bmp|svg\+xml)$/i;
   const THUMB_RE = /^image\/(jpeg|png|webp|avif|bmp)$/i;
   const VID_RE = /^video\//i;
   const COLOR = {
-    PDF: '#e2605f', DOC: '#5b8cff', DOCX: '#5b8cff', XLS: '#38d39f', XLSX: '#38d39f',
-    PPT: '#f0a63c', PPTX: '#f0a63c', ZIP: '#f0a63c', RAR: '#f0a63c', '7Z': '#f0a63c',
-    DMG: '#8a6bff', APK: '#38d39f', EXE: '#5b8cff', MOV: '#8a6bff', MP4: '#8a6bff',
-    TXT: '#98a0ac', MD: '#98a0ac', JSON: '#4ed3a6', JPG: '#38d39f', PNG: '#38d39f', WEBP: '#38d39f'
+    PDF: '#d64c4c', DOC: '#4a74d8', DOCX: '#4a74d8', XLS: '#299c72', XLSX: '#299c72',
+    PPT: '#d97757', PPTX: '#d97757', ZIP: '#c97c24', RAR: '#c97c24', '7Z': '#c97c24',
+    DMG: '#8657d6', APK: '#299c72', EXE: '#4a74d8', MOV: '#8657d6', MP4: '#8657d6',
+    TXT: '#7c776e', MD: '#7c776e', JSON: '#299c72', JPG: '#299c72', PNG: '#299c72', WEBP: '#299c72'
   };
 
   /* ============================== State ============================== */
@@ -24,10 +26,10 @@
     client: null,
     device: null,
     devices: [],
-    threads: new Map(),      // tid -> meta
-    messages: new Map(),     // tid -> Map(msgId -> msg)
-    etagMap: new Map(),      // cos key -> etag
-    fileObjects: [],         // [{ key, size }]
+    threads: new Map(),
+    messages: new Map(),
+    etagMap: new Map(),
+    fileObjects: [],
     activeId: null,
     filter: 'all',
     query: '',
@@ -112,6 +114,27 @@
     return dev;
   }
 
+  /* ============================== Theme ============================== */
+  function applyTheme(t) {
+    const mode = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = mode;
+    const meta = $('#metaTheme');
+    if (meta) meta.content = mode === 'dark' ? '#131312' : '#efeee8';
+    try { localStorage.setItem(THEME_KEY, mode); } catch {}
+    document.querySelectorAll('#themeSeg .tseg').forEach(b => b.classList.toggle('on', b.dataset.t === mode));
+  }
+  applyTheme(localStorage.getItem(THEME_KEY) || 'light');
+  document.querySelectorAll('#themeSeg .tseg').forEach(b => b.onclick = () => applyTheme(b.dataset.t));
+
+  /* ============================== Greeting ============================== */
+  function greetingText() {
+    const d = new Date();
+    const h = d.getHours();
+    const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const part = h < 6 ? '夜深了' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+    return `${days[d.getDay()]}${part}`;
+  }
+
   /* ============================== Toast ============================== */
   let toastTimer = null;
   function toast(msg) {
@@ -119,10 +142,9 @@
     el.textContent = msg;
     el.classList.add('on');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('on'), 2400);
+    toastTimer = setTimeout(() => el.classList.remove('on'), 2300);
   }
 
-  /* ============================== Linkify & Copy ============================== */
   function linkify(text) {
     const safe = esc(text || '');
     return safe.replace(/(https?:\/\/[^\s<>"']+)/g, (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`);
@@ -145,6 +167,81 @@
     }
   }
 
+  /* ============================== Mobile Drawer & Edge Swipe ============================== */
+  function setDrawer(open) {
+    const rail = $('#rail');
+    rail.style.transition = '';
+    rail.style.transform = '';
+    document.body.classList.toggle('drawer-open', !!open);
+  }
+
+  function toggleAside(open) {
+    $('#aside').classList.toggle('open', !!open);
+    $('#asideMask').hidden = !open;
+  }
+
+  $('#btnMenu').onclick = () => setDrawer(true);
+  $('#drawerMask').onclick = () => setDrawer(false);
+  $('#btnSettings').onclick = () => { setDrawer(false); toggleAside(true); };
+  $('#btnTopInfo').onclick = () => toggleAside(true);
+  $('#btnHeroStatus').onclick = () => toggleAside(true);
+  $('#btnCloseAside').onclick = () => toggleAside(false);
+  $('#asideMask').onclick = () => toggleAside(false);
+
+  // Touch edge-swipe gesture (Claude Mobile feel!)
+  {
+    let tracking = false;
+    let mode = null; // 'open' | 'close'
+    let startX = 0, startY = 0, lastX = 0, locked = false;
+    const rail = $('#rail');
+    const isMob = () => window.matchMedia('(max-width:1023px)').matches;
+
+    document.addEventListener('touchstart', (e) => {
+      if (!isMob() || $('#app').hidden || e.touches.length !== 1) return;
+      if (!$('#pairModal').hidden || !$('#scanModal').hidden || !$('#lightbox').hidden || $('#aside').classList.contains('open')) return;
+      const t = e.touches[0];
+      const open = document.body.classList.contains('drawer-open');
+      if (!open && t.clientX <= 34) {
+        tracking = true; mode = 'open'; startX = lastX = t.clientX; startY = t.clientY; locked = false;
+      } else if (open) {
+        tracking = true; mode = 'close'; startX = lastX = t.clientX; startY = t.clientY; locked = false;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (!tracking) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (!locked) {
+        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) { tracking = false; return; }
+        if (Math.abs(dx) > 8) {
+          locked = true;
+          rail.style.transition = 'none';
+        } else return;
+      }
+      lastX = t.clientX;
+      const w = rail.offsetWidth || 300;
+      let tx;
+      if (mode === 'open') tx = Math.min(0, Math.max(-w, -w + dx));
+      else tx = Math.min(0, Math.max(-w, dx));
+      rail.style.transform = `translateX(${tx}px)`;
+    }, { passive: true });
+
+    const endSwipe = () => {
+      if (!tracking) return;
+      const wasLocked = locked;
+      const dx = lastX - startX;
+      const w = rail.offsetWidth || 300;
+      tracking = false; locked = false;
+      if (!wasLocked) return;
+      if (mode === 'open') setDrawer(dx > w * 0.25);
+      else setDrawer(!(dx < -w * 0.22));
+    };
+    document.addEventListener('touchend', endSwipe, { passive: true });
+    document.addEventListener('touchcancel', endSwipe, { passive: true });
+  }
+
   /* ============================== Thumbnail Generator ============================== */
   function makeThumbnail(file, maxSide = 640, quality = 0.78) {
     return new Promise((resolve) => {
@@ -157,13 +254,10 @@
           let h = img.naturalHeight || img.height;
           if (!w || !h) { URL.revokeObjectURL(url); return resolve(null); }
           const scale = Math.min(1, maxSide / Math.max(w, h));
-          const tw = Math.max(1, Math.round(w * scale));
-          const th = Math.max(1, Math.round(h * scale));
           const canvas = document.createElement('canvas');
-          canvas.width = tw;
-          canvas.height = th;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, tw, th);
+          canvas.width = Math.max(1, Math.round(w * scale));
+          canvas.height = Math.max(1, Math.round(h * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
           canvas.toBlob((blob) => {
             URL.revokeObjectURL(url);
             if (!blob || blob.size >= file.size * 0.92) return resolve(null);
@@ -179,25 +273,21 @@
     });
   }
 
-  /* ============================== Cache Persistence ============================== */
+  /* ============================== Local Cache ============================== */
   function cacheKey() {
     if (!S.cfg) return null;
     return CACHE_PREFIX + (S.cfg.mode === 'demo' ? 'demo' : `${S.cfg.bucket}_${S.cfg.region}`);
   }
-
   function saveLocalCache() {
     const ck = cacheKey();
     if (!ck) return;
     try {
       const threads = [...S.threads.values()];
       const msgs = {};
-      for (const [tid, mMap] of S.messages.entries()) {
-        msgs[tid] = [...mMap.values()].slice(-200);
-      }
+      for (const [tid, mMap] of S.messages.entries()) msgs[tid] = [...mMap.values()].slice(-200);
       localStorage.setItem(ck, JSON.stringify({ threads, msgs, devices: S.devices }));
     } catch {}
   }
-
   function loadLocalCache() {
     const ck = cacheKey();
     if (!ck) return;
@@ -214,6 +304,60 @@
     S.devices = data.devices || [];
   }
 
+  /* ============================== Direct QR Payload Helpers ============================== */
+  function encodeDirectQrUrl(cfg) {
+    const compact = { b: cfg.bucket, r: cfg.region, i: cfg.secretId, k: cfg.secretKey };
+    if (cfg.prefix && cfg.prefix !== 'goat/') compact.p = cfg.prefix;
+    const bytes = new TextEncoder().encode(JSON.stringify(compact));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return `${WEB_BASE}#q=${b64}`;
+  }
+
+  function tryDecodeDirectPayload(raw) {
+    let s = String(raw || '').trim();
+    const idx = s.indexOf('#q=');
+    if (idx !== -1) s = s.slice(idx + 3).trim();
+    else if (s.startsWith('GOAT0:')) s = s.slice(6).trim();
+    else return null;
+    if (!s || s.startsWith('GOAT1:')) return null;
+    const padStr = s.length % 4 ? '='.repeat(4 - (s.length % 4)) : '';
+    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + padStr);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const obj = JSON.parse(new TextDecoder().decode(bytes));
+    if (!obj || !obj.b || !obj.r || !obj.i || !obj.k) return null;
+    return { mode: 'cos', bucket: obj.b, region: obj.r, secretId: obj.i, secretKey: obj.k, prefix: obj.p || 'goat/' };
+  }
+
+  async function connectFromScannedOrPasted(rawText, passphrase, deviceName) {
+    const raw = String(rawText || '').trim();
+    if (!raw) throw new Error('请输入或扫描配对码');
+    let cfg = null;
+    try { cfg = tryDecodeDirectPayload(raw); } catch {}
+    if (!cfg) {
+      if (!passphrase) throw new Error('这是一个加密配对码，请输入配对口令');
+      const decoded = await decodePairingCode(raw, passphrase);
+      cfg = {
+        mode: 'cos',
+        bucket: decoded.bucket,
+        region: decoded.region,
+        secretId: decoded.secretId,
+        secretKey: decoded.secretKey,
+        prefix: decoded.prefix || 'goat/'
+      };
+    }
+    const client = new CosClient(cfg);
+    await client.testConnection();
+    ensureDevice((deviceName || '').trim());
+    saveJson(CFG_KEY, cfg);
+    $('#pairCodeIn').value = '';
+    $('#pairPassIn').value = '';
+    await bootWithConfig(cfg);
+    toast('配对成功，已接入云空间');
+  }
+
   /* ============================== Setup Screen ============================== */
   function showSetup(errMsg = '') {
     stopPolling();
@@ -226,7 +370,7 @@
     if (!$('#pairDeviceIn').value) $('#pairDeviceIn').value = curDev?.name || def.name;
     if (S.cfg && S.cfg.mode === 'cos') {
       $('#cfgBucket').value = S.cfg.bucket || '';
-      $('#cfgRegion').value = S.cfg.region || 'ap-chengdu';
+      $('#cfgRegion').value = S.cfg.region || 'ap-chongqing';
       $('#cfgSid').value = S.cfg.secretId || '';
       $('#cfgSkey').value = S.cfg.secretKey || '';
     }
@@ -263,9 +407,7 @@
         secretKey: $('#cfgSkey').value.trim(),
         prefix: 'goat/'
       };
-      if (!cfg.bucket.includes('-')) {
-        throw new Error('存储桶名格式应为 名称-APPID，例如 transfer-goat-1300000000');
-      }
+      if (!cfg.bucket.includes('-')) throw new Error('存储桶名格式应为 名称-APPID');
       const client = new CosClient(cfg);
       await client.testConnection();
       ensureDevice($('#cfgDevice').value.trim());
@@ -273,74 +415,12 @@
       await bootWithConfig(cfg);
       toast('已接入腾讯云 COS');
     } catch (err) {
-      $('#setupErr').textContent = err.message || '连接失败，请检查 Bucket/Region/密钥和 CORS 设置';
+      $('#setupErr').textContent = err.message || '连接失败，请检查配置与 CORS';
     } finally {
       btn.disabled = false;
       btn.textContent = '验证并接入云空间';
     }
   });
-
-  const WEB_BASE = 'https://lesliecyx17-ship-it.github.io/transfer-goat/';
-
-  function encodeDirectQrUrl(cfg) {
-    const compact = { b: cfg.bucket, r: cfg.region, i: cfg.secretId, k: cfg.secretKey };
-    if (cfg.prefix && cfg.prefix !== 'goat/') compact.p = cfg.prefix;
-    const bytes = new TextEncoder().encode(JSON.stringify(compact));
-    let bin = '';
-    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    const b64 = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    return `${WEB_BASE}#q=${b64}`;
-  }
-
-  function tryDecodeDirectPayload(raw) {
-    let s = String(raw || '').trim();
-    const idx = s.indexOf('#q=');
-    if (idx !== -1) s = s.slice(idx + 3).trim();
-    else if (s.startsWith('GOAT0:')) s = s.slice(6).trim();
-    else return null;
-    if (!s || s.startsWith('GOAT1:')) return null;
-    const padStr = s.length % 4 ? '='.repeat(4 - (s.length % 4)) : '';
-    const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + padStr);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const obj = JSON.parse(new TextDecoder().decode(bytes));
-    if (!obj || !obj.b || !obj.r || !obj.i || !obj.k) return null;
-    return {
-      mode: 'cos',
-      bucket: obj.b,
-      region: obj.r,
-      secretId: obj.i,
-      secretKey: obj.k,
-      prefix: obj.p || 'goat/'
-    };
-  }
-
-  async function connectFromScannedOrPasted(rawText, passphrase, deviceName) {
-    const raw = String(rawText || '').trim();
-    if (!raw) throw new Error('请输入或扫描配对码');
-    let cfg = null;
-    try { cfg = tryDecodeDirectPayload(raw); } catch {}
-    if (!cfg) {
-      if (!passphrase) throw new Error('这是一个加密配对码，请输入配对口令');
-      const decoded = await decodePairingCode(raw, passphrase);
-      cfg = {
-        mode: 'cos',
-        bucket: decoded.bucket,
-        region: decoded.region,
-        secretId: decoded.secretId,
-        secretKey: decoded.secretKey,
-        prefix: decoded.prefix || 'goat/'
-      };
-    }
-    const client = new CosClient(cfg);
-    await client.testConnection();
-    ensureDevice((deviceName || '').trim());
-    saveJson(CFG_KEY, cfg);
-    $('#pairCodeIn').value = '';
-    $('#pairPassIn').value = '';
-    await bootWithConfig(cfg);
-    toast('配对成功，已接入云空间');
-  }
 
   $('#pairForm').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -363,7 +443,7 @@
     const cfg = { mode: 'demo' };
     saveJson(CFG_KEY, cfg);
     await bootWithConfig(cfg);
-    toast('已进入本地试用空间');
+    toast('已进入本地试用');
   };
 
   /* ============================== Sync Engine ============================== */
@@ -388,18 +468,14 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && S.client) {
-      syncAll({ quiet: true });
-    }
+    if (!document.hidden && S.client) syncAll({ quiet: true });
   });
 
   async function heartbeatDevice() {
     if (!S.client || !S.device) return;
     S.device.lastSeen = Date.now();
     saveJson(DEV_KEY, S.device);
-    try {
-      await S.client.putJson(`devices/${S.device.id}.json`, S.device);
-    } catch {}
+    try { await S.client.putJson(`devices/${S.device.id}.json`, S.device); } catch {}
   }
 
   async function syncDevices() {
@@ -419,10 +495,7 @@
 
   async function syncFilesStats() {
     if (!S.client) return;
-    try {
-      const objs = await S.client.list('files/');
-      S.fileObjects = objs;
-    } catch {}
+    try { S.fileObjects = await S.client.list('files/'); } catch {}
   }
 
   async function syncAll({ quiet = false, includeStats = false } = {}) {
@@ -439,18 +512,11 @@
 
       for (const o of objs) {
         const mMeta = o.key.match(/^threads\/([^/]+)\/meta\.json$/);
-        if (mMeta) {
-          seenThreads.add(mMeta[1]);
-          metaObjs.push({ tid: mMeta[1], obj: o });
-          continue;
-        }
+        if (mMeta) { seenThreads.add(mMeta[1]); metaObjs.push({ tid: mMeta[1], obj: o }); continue; }
         const mMsg = o.key.match(/^threads\/([^/]+)\/msgs\/([^/]+)\.json$/);
-        if (mMsg) {
-          msgObjs.push({ tid: mMsg[1], obj: o });
-        }
+        if (mMsg) msgObjs.push({ tid: mMsg[1], obj: o });
       }
 
-      // Prune remotely deleted threads
       for (const tid of [...S.threads.keys()]) {
         if (!seenThreads.has(tid)) {
           S.threads.delete(tid);
@@ -459,21 +525,15 @@
         }
       }
 
-      // Fetch only changed meta.json
       const metaFetches = metaObjs.filter(({ obj }) => S.etagMap.get(obj.key) !== obj.etag || !S.threads.has(obj.key.split('/')[1]));
       await Promise.all(metaFetches.map(async ({ tid, obj }) => {
         const meta = await S.client.getJson(obj.key).catch(() => null);
-        if (meta && meta.id) {
-          S.threads.set(tid, meta);
-          S.etagMap.set(obj.key, obj.etag);
-        }
+        if (meta && meta.id) { S.threads.set(tid, meta); S.etagMap.set(obj.key, obj.etag); }
       }));
 
-      // Fetch only new message objects (append-only => immutable!)
       const newMsgObjs = msgObjs.filter(({ obj }) => !S.etagMap.has(obj.key));
       let activeGotNew = false;
 
-      // Batch fetch in chunks of 8 to stay polite
       for (let i = 0; i < newMsgObjs.length; i += 8) {
         const batch = newMsgObjs.slice(i, i + 8);
         await Promise.all(batch.map(async ({ tid, obj }) => {
@@ -495,7 +555,6 @@
         await Promise.all([syncDevices(), syncFilesStats()]);
       }
 
-      // Mark active thread as read
       if (S.activeId && S.threads.has(S.activeId)) {
         const t = S.threads.get(S.activeId);
         S.readMap[S.activeId] = Math.max(S.readMap[S.activeId] || 0, t.updatedAt || Date.now());
@@ -507,17 +566,14 @@
       renderRail();
       renderAside();
       if (activeGotNew || !quiet) {
-        renderStream();
+        renderMain();
         if (activeGotNew) requestAnimationFrame(scrollBottom);
       }
-      if (!S.activeId && window.matchMedia('(min-width:1024px)').matches) {
-        const list = sortedThreads();
-        if (list.length) openThread(list[0].id);
-        else renderEmpty();
-      }
       $('#syncDot').className = 'dot on';
+      $('#heroDot').className = 'dot on';
     } catch (err) {
       $('#syncDot').className = 'dot off';
+      $('#heroDot').className = 'dot off';
       if (!quiet) toast('同步失败：' + err.message);
     } finally {
       S.syncing = false;
@@ -529,81 +585,18 @@
   async function seedDemoIfEmpty() {
     const existing = await S.client.list('threads/');
     if (existing.length > 0) return;
-
     const now = Date.now();
     const t1 = {
-      id: 't_demo_1',
-      title: '给 iPad 的设计素材',
-      autoTitle: false,
-      pinned: true,
-      archived: false,
-      createdAt: now - 3600000,
-      updatedAt: now - 120000,
-      preview: '封面草图.png · 缩略图省流示例',
-      fileCount: 1,
-      totalBytes: 0,
-      msgCount: 2
+      id: 't_demo_1', title: '给 iPad 的设计素材', autoTitle: false, pinned: true, archived: false,
+      createdAt: now - 3600000, updatedAt: now - 120000, preview: '直接输入或点 + 发图，自动建新对话', fileCount: 0, totalBytes: 0, msgCount: 1
     };
-    const t2 = {
-      id: 't_demo_2',
-      title: '常用网址与部署笔记',
-      autoTitle: false,
-      pinned: false,
-      archived: false,
-      createdAt: now - 7200000,
-      updatedAt: now - 900000,
-      preview: '配好腾讯云 COS 后，5 台设备关机也能直连互传',
-      fileCount: 0,
-      totalBytes: 0,
-      msgCount: 1
-    };
-
-    // Create a crisp demo PNG via Canvas
-    const cv = document.createElement('canvas');
-    cv.width = 720; cv.height = 420;
-    const ctx = cv.getContext('2d');
-    const grad = ctx.createLinearGradient(0, 0, 720, 420);
-    grad.addColorStop(0, '#1e293b');
-    grad.addColorStop(0.5, '#3b5bdb');
-    grad.addColorStop(1, '#7950f2');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 720, 420);
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.font = 'bold 38px sans-serif';
-    ctx.fillText('传输GOAT · 云直连 App', 56, 190);
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    ctx.font = '22px sans-serif';
-    ctx.fillText('腾讯云 COS 直连 · 0 机场额度 · 自动缩略图', 56, 240);
-    const demoBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
-    const demoThumb = await makeThumbnail(new File([demoBlob], '封面草图.png', { type: 'image/png' }));
-
-    await S.client.putBlob('files/demo_img_1', demoBlob, { contentType: 'image/png' });
-    if (demoThumb) await S.client.putBlob('thumbs/demo_img_1.jpg', demoThumb.blob, { contentType: 'image/jpeg' });
-    t1.totalBytes = demoBlob.size;
-
     const m1 = {
       id: 'm_demo_1', threadId: t1.id, type: 'text',
-      text: '这个是本地试用空间。你可以直接拖文件、Ctrl+V 粘贴截图，或者右上角开新对话，体验「像 Agent 一样多个聊天入口」。',
-      deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: now - 3500000
+      text: '右滑屏幕左侧打开对话抽屉，点右下角黑色图标随时开启新对话。',
+      deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: now - 120000
     };
-    const m2 = {
-      id: 'm_demo_2', threadId: t1.id, type: 'image',
-      fileKey: 'files/demo_img_1', thumbKey: demoThumb ? 'thumbs/demo_img_1.jpg' : null,
-      fileName: '封面草图.png', fileSize: demoBlob.size, fileMime: 'image/png',
-      deviceId: 'd_demo_ipad', deviceName: 'iPad Pro', deviceKind: 'tablet', createdAt: now - 120000
-    };
-    const m3 = {
-      id: 'm_demo_3', threadId: t2.id, type: 'text',
-      text: '配好腾讯云 COS 后（成都/重庆机房），点右下角「切换/重配云空间」接入真实桶，所有手机/平板/电脑直连 20–50 MB/s，0 代理额度。',
-      deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: now - 900000
-    };
-
     await S.client.putJson(`threads/${t1.id}/meta.json`, t1);
-    await S.client.putJson(`threads/${t2.id}/meta.json`, t2);
     await S.client.putJson(`threads/${t1.id}/msgs/${String(m1.createdAt).padStart(15, '0')}-${m1.id}.json`, m1);
-    await S.client.putJson(`threads/${t1.id}/msgs/${String(m2.createdAt).padStart(15, '0')}-${m2.id}.json`, m2);
-    await S.client.putJson(`threads/${t2.id}/msgs/${String(m3.createdAt).padStart(15, '0')}-${m3.id}.json`, m3);
-    await S.client.putJson('devices/d_demo_ipad.json', { id: 'd_demo_ipad', name: 'iPad Pro', kind: 'tablet', lastSeen: now - 30000 });
   }
 
   /* ============================== Boot ============================== */
@@ -619,31 +612,20 @@
     ensureDevice();
     S.client = cfg.mode === 'demo' ? new LocalDemoClient() : new CosClient(cfg);
 
-    const badge = $('#modeBadge');
-    badge.textContent = cfg.mode === 'demo' ? '试用' : 'COS';
-    badge.classList.toggle('demo', cfg.mode === 'demo');
-
     loadLocalCache();
     showApp();
     renderRail();
     renderAside();
+    renderMain();
 
     if (cfg.mode === 'demo') await seedDemoIfEmpty();
     await heartbeatDevice();
     await syncAll({ quiet: false, includeStats: true });
-
-    const list = sortedThreads();
-    if (window.matchMedia('(min-width:1024px)').matches && list.length && !S.activeId) {
-      openThread(list[0].id);
-    } else if (!S.activeId) {
-      renderEmpty();
-    }
-
     startPolling();
     await checkSharedInbox();
   }
 
-  /* ============================== Thread CRUD ============================== */
+  /* ============================== Threads ============================== */
   function sortedThreads() {
     let arr = [...S.threads.values()];
     if (S.filter === 'archived') arr = arr.filter(t => t.archived);
@@ -683,10 +665,9 @@
     S.messages.set(id, new Map());
     S.readMap[id] = now;
     saveJson(READ_KEY, S.readMap);
-
-    openThread(id);
-    setTimeout(() => $('#ta').focus(), 80);
-
+    S.activeId = id;
+    renderRail();
+    renderMain();
     try {
       await S.client.putJson(`threads/${id}/meta.json`, meta);
       saveLocalCache();
@@ -702,19 +683,16 @@
     Object.assign(meta, patch);
     S.threads.set(tid, meta);
     renderRail();
-    renderStream();
+    renderMain();
     saveLocalCache();
-    try {
-      await S.client.putJson(`threads/${tid}/meta.json`, meta);
-    } catch (err) {
-      toast('更新失败：' + err.message);
-    }
+    try { await S.client.putJson(`threads/${tid}/meta.json`, meta); }
+    catch (err) { toast('更新失败：' + err.message); }
   }
 
   async function deleteThread(tid) {
     const meta = S.threads.get(tid);
     if (!meta) return;
-    if (!confirm(`确定删除对话「${meta.title}」？\n里面的全部消息和云端文件也会一并清理（节省存储费）。`)) return;
+    if (!confirm(`确定删除对话「${meta.title}」？\n里面的全部消息和云端文件也会一并清理。`)) return;
 
     const msgs = threadMessages(tid);
     const keys = [`threads/${tid}/meta.json`];
@@ -727,70 +705,55 @@
     S.threads.delete(tid);
     S.messages.delete(tid);
     if (S.activeId === tid) S.activeId = null;
-    document.body.dataset.mview = 'list';
     renderRail();
-    renderEmpty();
+    renderMain();
 
     try {
       await S.client.deleteMany(keys);
       await syncFilesStats();
       saveLocalCache();
       renderAside();
-      toast('已删除对话并清理云端文件');
+      toast('已删除并清理云端文件');
     } catch (err) {
-      toast('部分云端对象清理失败：' + err.message);
+      toast('部分对象清理失败：' + err.message);
     }
   }
 
   function openThread(tid) {
     const meta = S.threads.get(tid);
     if (!meta) return;
-    const wasList = document.body.dataset.mview !== 'detail';
+    const wasHome = !S.activeId;
     S.activeId = tid;
     S.readMap[tid] = Math.max(S.readMap[tid] || 0, meta.updatedAt || Date.now());
     saveJson(READ_KEY, S.readMap);
-    document.body.dataset.mview = 'detail';
-    if (wasList && window.matchMedia('(max-width:1023px)').matches) {
-      try { history.pushState({ goatView: 'detail', tid }, ''); } catch {}
+    setDrawer(false);
+    if (wasHome && window.matchMedia('(max-width:1023px)').matches) {
+      try { history.pushState({ goatChat: tid }, ''); } catch {}
     }
     renderRail();
-    renderStream();
+    renderMain();
     requestAnimationFrame(scrollBottom);
   }
 
+  function goNewHome() {
+    S.activeId = null;
+    setDrawer(false);
+    renderRail();
+    renderMain();
+    setTimeout(() => $('#ta').focus(), 100);
+  }
+
   window.addEventListener('popstate', () => {
-    if (!$('#lightbox').hidden) {
-      $('#lightbox').hidden = true;
-      $('#lbImg').src = '';
-      return;
-    }
-    if (document.body.dataset.mview === 'detail') {
-      document.body.dataset.mview = 'list';
-    }
+    if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lbImg').src = ''; return; }
+    if ($('#aside').classList.contains('open')) { toggleAside(false); return; }
+    if (document.body.classList.contains('drawer-open')) { setDrawer(false); return; }
+    if (S.activeId) { S.activeId = null; renderRail(); renderMain(); }
   });
 
   /* ============================== Rail & Search ============================== */
   function isUnread(t) {
     if (t.id === S.activeId) return false;
-    const seen = S.readMap[t.id] || 0;
-    return (t.updatedAt || 0) > seen && (t.msgCount || 0) > 0;
-  }
-
-  function threadRowHtml(t) {
-    const pin = t.pinned ? `<span class="item-pin"><svg class="i xs"><use href="#i-pin"/></svg></span>` : '';
-    const unread = isUnread(t) ? `<span class="unread-dot"></span>` : '';
-    const fbadge = (t.fileCount || 0) > 0 ? `<span class="file-badge">${t.fileCount} 文件</span>` : '';
-    return `<button class="item${t.id === S.activeId ? ' on' : ''}" data-id="${t.id}">
-      <div class="item-top">
-        ${pin}
-        <span class="item-title">${esc(t.title)}</span>
-        <span class="item-time">${fmtRailTime(t.updatedAt || t.createdAt)}</span>
-      </div>
-      <div class="item-bot">
-        <span class="item-snip">${esc(t.preview || '空对话')}</span>
-        ${fbadge}${unread}
-      </div>
-    </button>`;
+    return (t.updatedAt || 0) > (S.readMap[t.id] || 0) && (t.msgCount || 0) > 0;
   }
 
   function highlight(text, q) {
@@ -805,30 +768,25 @@
 
     const list = sortedThreads();
     if (!list.length) {
-      const msg = S.filter === 'archived' ? '没有已归档的对话'
-        : S.filter === 'pinned' ? '没有置顶的对话'
-        : S.filter === 'files' ? '还没有包含文件的对话'
-        : '点上方「新建对话入口」开始';
-      box.innerHTML = `<div style="padding:36px 14px;text-align:center;font-size:12px;color:var(--txt-3);line-height:1.9">${msg}</div>`;
+      const msg = S.filter === 'archived' ? '没有已归档对话'
+        : S.filter === 'pinned' ? '没有置顶对话'
+        : S.filter === 'files' ? '暂无含文件的对话'
+        : '直接在首页发消息即可创建';
+      box.innerHTML = `<div style="padding:28px 14px;text-align:center;font-size:13px;color:var(--txt-3)">${msg}</div>`;
       return;
     }
 
-    const pinned = list.filter(t => t.pinned);
-    const rest = list.filter(t => !t.pinned);
-    let html = '';
-    if (pinned.length) {
-      html += `<div class="grp">已置顶</div>` + pinned.map(threadRowHtml).join('');
-    }
-    const groups = new Map();
-    for (const t of rest) {
-      const g = fmtDay(t.updatedAt || t.createdAt);
-      if (!groups.has(g)) groups.set(g, []);
-      groups.get(g).push(t);
-    }
-    for (const [g, arr] of groups) {
-      html += `<div class="grp">${g}</div>` + arr.map(threadRowHtml).join('');
-    }
-    box.innerHTML = html;
+    box.innerHTML = list.map(t => {
+      const pin = t.pinned ? `<span class="item-pin"><svg class="i xs"><use href="#i-pin"/></svg></span>` : '';
+      const unread = isUnread(t) ? `<span class="unread-dot"></span>` : '';
+      return `<button class="item${t.id === S.activeId ? ' on' : ''}" data-id="${t.id}">
+        ${pin}
+        <span class="item-body">
+          <span class="item-title">${esc(t.title)}</span>
+        </span>
+        ${unread}
+      </button>`;
+    }).join('');
     box.querySelectorAll('.item').forEach(b => b.onclick = () => openThread(b.dataset.id));
   }
 
@@ -844,32 +802,24 @@
       for (const m of threadMessages(t.id)) {
         const hay = m.type === 'text' ? (m.text || '') : (m.fileName || '');
         if (hay.toLowerCase().includes(q)) {
-          hits.push({
-            tid: t.id, mid: m.id, label: hay,
-            sub: `${t.title}${m.fileSize ? ' · ' + fmtSize(m.fileSize) : ''}`,
-            ts: m.createdAt
-          });
+          hits.push({ tid: t.id, mid: m.id, label: hay, sub: t.title, ts: m.createdAt });
         }
       }
     }
     hits.sort((a, b) => (b.ts || 0) - (a.ts || 0));
 
     if (!hits.length) {
-      box.innerHTML = `<div style="padding:36px 14px;text-align:center;font-size:12px;color:var(--txt-3);line-height:1.9">没有找到「${esc(S.query)}」</div>`;
+      box.innerHTML = `<div style="padding:28px 14px;text-align:center;font-size:13px;color:var(--txt-3)">没有找到「${esc(S.query)}」</div>`;
       return;
     }
 
-    let html = `<div class="grp">${hits.length} 条本地秒搜结果</div>`;
-    for (const h of hits.slice(0, 80)) {
-      html += `<button class="item" data-id="${h.tid}" data-mid="${h.mid || ''}">
-        <div class="item-top">
-          <span class="item-title">${highlight(h.label, S.query)}</span>
-          <span class="item-time">${fmtRailTime(h.ts)}</span>
-        </div>
-        <div class="item-bot"><span class="item-snip">${esc(h.sub)}</span></div>
-      </button>`;
-    }
-    box.innerHTML = html;
+    box.innerHTML = hits.slice(0, 60).map(h => `<button class="item" data-id="${h.tid}" data-mid="${h.mid || ''}">
+      <span class="item-body">
+        <span class="item-title">${highlight(h.label, S.query)}</span>
+        <span class="item-sub">${esc(h.sub)} · ${fmtRailTime(h.ts)}</span>
+      </span>
+    </button>`).join('');
+
     box.querySelectorAll('.item').forEach(b => b.onclick = () => {
       openThread(b.dataset.id);
       if (b.dataset.mid) {
@@ -885,21 +835,14 @@
     });
   }
 
-  /* ============================== Stream Rendering ============================== */
+  /* ============================== Main / Stream ============================== */
   function devColorIdx(id) {
     let h = 0;
     for (let i = 0; i < (id || '').length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
     return Math.abs(h) % 5;
   }
-
-  function devIconName(kind) {
-    return kind === 'phone' ? 'phone' : kind === 'tablet' ? 'tablet' : 'laptop';
-  }
-
-  function mediaUrl(key, opts) {
-    if (!key || !S.client) return '';
-    return S.client.getSignedUrl(key, opts);
-  }
+  function devIconName(kind) { return kind === 'phone' ? 'phone' : kind === 'tablet' ? 'tablet' : 'laptop'; }
+  function mediaUrl(key, opts) { return (!key || !S.client) ? '' : S.client.getSignedUrl(key, opts); }
 
   function renderMessage(m) {
     const mine = S.device && m.deviceId === S.device.id;
@@ -907,14 +850,14 @@
     const who = mine
       ? '<span class="dev">本机</span>'
       : `<span class="dev dev-${devColorIdx(m.deviceId)}"><svg class="i"><use href="#i-${devIconName(m.deviceKind)}"/></svg>${esc(m.deviceName || '其他设备')}</span>`;
-    const meta = `<div class="msg-meta">${who}<span class="meta-time">${fmtClock(m.createdAt)}</span></div>`;
+    const meta = `<div class="msg-meta">${who}<span>${fmtClock(m.createdAt)}</span></div>`;
 
     if (m.type === 'text') {
       return `<div class="${cls}" data-mid="${m.id}">
         ${meta}
         <div class="bubble-wrap">
           <div class="bubble">${linkify(m.text)}</div>
-          <button class="copy-btn" data-copy="${m.id}" title="复制文字"><svg class="i xs"><use href="#i-copy"/></svg></button>
+          <button class="copy-btn" data-copy="${m.id}" title="复制"><svg class="i xs"><use href="#i-copy"/></svg></button>
         </div>
       </div>`;
     }
@@ -966,14 +909,14 @@
       </div>`;
     }
 
-    const col = COLOR[ext] || '#7f8894';
+    const col = COLOR[ext] || '#7c776e';
     return `<div class="${cls}" data-mid="${m.id}">
       ${meta}
       <div class="file">
         <div class="fico" style="--c:${col}">${esc(ext)}</div>
         <div class="fbody">
           <div class="fname">${esc(m.fileName)}</div>
-          <div class="fmeta">${fmtSize(m.fileSize)}<span style="opacity:.4">·</span>点击下载</div>
+          <div class="fmeta">${fmtSize(m.fileSize)} · 点击下载</div>
         </div>
         <a class="fbtn" href="${esc(dlUrl)}" download="${esc(m.fileName)}" target="_blank" rel="noopener" title="下载文件">
           <svg class="i sm"><use href="#i-dl"/></svg>
@@ -985,9 +928,9 @@
   function renderUpload(up) {
     const ext = extOf(up.name);
     return `<div class="msg mine" data-up="${up.key}">
-      <div class="msg-meta"><span class="dev">本机</span><span class="meta-time">${up.error ? '上传失败' : '云直传中'}</span></div>
+      <div class="msg-meta"><span class="dev">本机</span><span>${up.error ? '上传失败' : '云直传中'}</span></div>
       <div class="file">
-        <div class="fico" style="--c:${COLOR[ext] || '#5b8cff'}">${esc(ext)}</div>
+        <div class="fico" style="--c:${COLOR[ext] || '#d97757'}">${esc(ext)}</div>
         <div class="fbody">
           <div class="fname">${esc(up.name)}</div>
           <div class="fmeta">${fmtSize(up.size)}</div>
@@ -1000,44 +943,28 @@
     </div>`;
   }
 
-  function renderEmpty() {
-    if (S.activeId) { $('#empty').hidden = true; return; }
-    const has = S.threads.size > 0;
-    $('#empty').hidden = false;
-    $('#empty p').textContent = has ? '选择一个对话入口，或开一个新对话' : '像 Agent 一样管理你的跨设备传输';
-    $('#empty span').textContent = has
-      ? '每个主题独立一条消息流，手机/平板/电脑直连云端，关机也能收发。'
-      : '每次传输开一个独立对话入口，互不干扰，随时搜索回访。';
-    $('#mTitle').textContent = '选择或新建一个对话';
-    $('#mMeta').textContent = '';
-    $('#streamIn').innerHTML = '';
-    $('#composer').hidden = true;
-    $('#btnRename').hidden = true;
-    $('#btnPin').hidden = true;
-    $('#btnArchive').hidden = true;
-    $('#btnDelete').hidden = true;
-  }
+  function renderMain() {
+    const hasActive = S.activeId && S.threads.has(S.activeId);
+    $('#hero').hidden = !!hasActive;
+    $('#stream').hidden = !hasActive;
+    $('#topTitleWrap').hidden = !hasActive;
+    $('#btnPin').hidden = !hasActive;
+    $('#btnArchive').hidden = !hasActive;
+    $('#btnDelete').hidden = !hasActive;
 
-  function renderStream() {
-    if (!S.activeId || !S.threads.has(S.activeId)) return renderEmpty();
+    if (!hasActive) {
+      $('#heroGreet').textContent = greetingText();
+      return;
+    }
+
     const t = S.threads.get(S.activeId);
     const msgs = threadMessages(S.activeId);
     const bytes = msgs.reduce((n, m) => n + (m.fileSize || 0), 0);
 
     $('#mTitle').textContent = t.title;
-    $('#mMeta').innerHTML = `${msgs.length} 条内容<span class="sep">·</span>${fmtSize(bytes)}${t.archived ? '<span class="sep">·</span>已归档' : ''}`;
-    $('#aCreated').textContent = fmtDay(t.createdAt) + ' ' + fmtClock(t.createdAt);
-    $('#aContent').textContent = msgs.length + ' 条';
-    $('#aSize').textContent = fmtSize(bytes);
-
-    $('#btnRename').hidden = false;
-    $('#btnPin').hidden = false;
+    $('#mMeta').textContent = `${msgs.length} 条 · ${fmtSize(bytes)}${t.archived ? ' · 已归档' : ''}`;
     $('#btnPin').classList.toggle('on', !!t.pinned);
-    $('#btnArchive').hidden = false;
     $('#btnArchive').classList.toggle('on', !!t.archived);
-    $('#btnDelete').hidden = false;
-    $('#composer').hidden = false;
-    $('#empty').hidden = true;
 
     let html = '';
     let lastDay = '';
@@ -1046,29 +973,20 @@
       if (day !== lastDay) { html += `<div class="divider"><span>${day}</span></div>`; lastDay = day; }
       html += renderMessage(m);
     }
-    const activeUps = S.uploads.filter(u => u.tid === S.activeId);
-    html += activeUps.map(renderUpload).join('');
+    html += S.uploads.filter(u => u.tid === S.activeId).map(renderUpload).join('');
+    $('#streamIn').innerHTML = html || `<div style="text-align:center;color:var(--txt-3);font-size:13px;padding:56px 0">输入文字，或点下方 + 发送图片和文件</div>`;
 
-    $('#streamIn').innerHTML = html || `<div style="text-align:center;color:var(--txt-3);font-size:12.5px;padding:48px 0;line-height:1.95">
-      这个对话还是空的<br><span style="opacity:.7">发一段文字、Ctrl+V 粘贴截图，或拖入任意文件</span></div>`;
-
-    // Bind copy buttons & image lightboxes
     const msgMap = S.messages.get(S.activeId) || new Map();
     $('#streamIn').querySelectorAll('[data-copy]').forEach(btn => {
-      btn.onclick = () => {
-        const m = msgMap.get(btn.dataset.copy);
-        if (m) copyText(m.text, '已复制文字');
-      };
+      btn.onclick = () => { const m = msgMap.get(btn.dataset.copy); if (m) copyText(m.text, '已复制文字'); };
     });
     $('#streamIn').querySelectorAll('[data-lightbox]').forEach(el => {
       el.onclick = () => {
         const m = msgMap.get(el.dataset.lightbox);
         if (!m) return;
-        const origUrl = mediaUrl(m.fileKey);
-        const dlUrl = mediaUrl(m.fileKey, { downloadName: m.fileName });
         $('#lbName').textContent = `${m.fileName} (${fmtSize(m.fileSize)})`;
-        $('#lbImg').src = origUrl;
-        $('#lbDownload').href = dlUrl;
+        $('#lbImg').src = mediaUrl(m.fileKey);
+        $('#lbDownload').href = mediaUrl(m.fileKey, { downloadName: m.fileName });
         $('#lbDownload').download = m.fileName;
         $('#lightbox').hidden = false;
       };
@@ -1084,20 +1002,24 @@
     if (txt) txt.textContent = up.error ? up.error : `${up.stage || '上传中'} ${up.pct}%${up.speed ? ' · ' + up.speed : ''}`;
   }
 
-  function scrollBottom() {
-    const el = $('#stream');
-    el.scrollTop = el.scrollHeight;
-  }
+  function scrollBottom() { const el = $('#stream'); el.scrollTop = el.scrollHeight; }
 
-  /* ============================== Aside Rendering ============================== */
+  /* ============================== Aside ============================== */
   function renderAside() {
     if (!S.cfg) return;
-    $('#cMode').textContent = S.cfg.mode === 'demo' ? '本地试用 (IndexedDB)' : `腾讯云 COS (${S.cfg.region})`;
+    $('#cMode').textContent = S.cfg.mode === 'demo' ? '本地试用' : `腾讯云 COS (${S.cfg.region})`;
     $('#cHost').textContent = S.client ? S.client.host : '—';
     $('#cSync').textContent = S.lastSyncAt ? fmtClock(S.lastSyncAt) + ' 同步' : '同步中…';
 
     const devs = S.devices.length ? S.devices : (S.device ? [S.device] : []);
+    const onlineCnt = devs.filter(d => Date.now() - (d.lastSeen || 0) < 180000).length;
     $('#devCount').textContent = `(${devs.length}/5)`;
+
+    $('#heroPillText').textContent = S.cfg.mode === 'demo'
+      ? '本地试用空间 · 点此配云端'
+      : `重庆 COS 直连 · ${Math.max(1, onlineCnt)} 台在线`;
+    $('#meSub').textContent = S.cfg.mode === 'demo' ? '本地试用' : `${devs.length} 台设备 · 直连`;
+
     $('#devList').innerHTML = devs.map(d => {
       const online = Date.now() - (d.lastSeen || 0) < 180000;
       const isMe = S.device && d.id === S.device.id;
@@ -1128,7 +1050,7 @@
     $('#devList').querySelectorAll('[data-deldev]').forEach(b => b.onclick = async () => {
       const id = b.dataset.deldev;
       const d = S.devices.find(x => x.id === id);
-      if (!confirm(`移除设备记录「${d?.name || id}」？\n（仅清理列表显示，不会删除已发文件）`)) return;
+      if (!confirm(`移除设备记录「${d?.name || id}」？\n（仅清理列表显示，不会删已发文件）`)) return;
       try {
         await S.client.deleteObject(`devices/${id}.json`);
         S.devices = S.devices.filter(x => x.id !== id);
@@ -1142,18 +1064,10 @@
 
     const totalBytes = S.fileObjects.reduce((n, f) => n + (f.size || 0), 0);
     const gb = totalBytes / 1e9;
-    const estCost = (gb * 0.10).toFixed(2);
     $('#storeUsed').innerHTML = fmtSize(totalBytes).replace(' ', '<small>').replace(/(GB|MB|KB|B)$/, '$1</small>');
-    $('#storeCost').textContent = S.cfg.mode === 'demo' ? '本地免费' : `存储 ≈ ¥${estCost}/月`;
+    $('#storeCost').textContent = S.cfg.mode === 'demo' ? '本地免费' : `≈ ¥${(gb * 0.10).toFixed(2)}/月`;
     $('#storeBar').style.width = Math.min(100, (gb / 50) * 100) + '%';
-    $('#storeLegend').textContent = `${S.fileObjects.length} 个云文件 · 上行免费 · 50GB 基准`;
-
-    if (S.device) {
-      $('#meName').textContent = S.device.name;
-      $('#meSub').textContent = S.cfg.mode === 'demo'
-        ? '本地试用 · 未连云端'
-        : `腾讯云直连 · ${devs.length} 台设备`;
-    }
+    $('#storeLegend').textContent = `${S.fileObjects.length} 个云文件 · 上行免费`;
   }
 
   /* ============================== Send Text & Files ============================== */
@@ -1180,7 +1094,7 @@
     }
 
     renderRail();
-    renderStream();
+    renderMain();
     requestAnimationFrame(scrollBottom);
 
     const msgKey = `threads/${tid}/msgs/${String(msg.createdAt).padStart(15, '0')}-${msg.id}.json`;
@@ -1196,10 +1110,7 @@
     ta.style.height = Math.min(120, ta.scrollHeight) + 'px';
   });
   ta.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-      e.preventDefault();
-      sendText();
-    }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); sendText(); }
   });
   $('#btnSend').onclick = sendText;
 
@@ -1211,21 +1122,11 @@
     if (typeof overrideText !== 'string') { ta.value = ''; ta.style.height = 'auto'; }
 
     const msg = {
-      id: 'm_' + randId(8),
-      threadId: tid,
-      type: 'text',
-      text,
-      deviceId: S.device.id,
-      deviceName: S.device.name,
-      deviceKind: S.device.kind,
-      createdAt: Date.now()
+      id: 'm_' + randId(8), threadId: tid, type: 'text', text,
+      deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: Date.now()
     };
-    try {
-      await appendMessage(tid, msg);
-    } catch (err) {
-      if (typeof overrideText !== 'string') ta.value = text;
-      toast('发送失败：' + err.message);
-    }
+    try { await appendMessage(tid, msg); }
+    catch (err) { if (typeof overrideText !== 'string') ta.value = text; toast('发送失败：' + err.message); }
   }
 
   let uploadSeq = 0;
@@ -1237,7 +1138,7 @@
     for (const file of files) {
       const up = { key: 'u_' + (++uploadSeq), tid, name: file.name || '未命名文件', size: file.size, pct: 0, speed: '', stage: '准备中', error: null };
       S.uploads.push(up);
-      renderStream();
+      renderMain();
       requestAnimationFrame(scrollBottom);
 
       try {
@@ -1257,7 +1158,7 @@
           }
         }
 
-        up.stage = file.size > 5 * 1024 * 1024 ? '分片直传中' : '上传中';
+        up.stage = file.size > 5 * 1024 * 1024 ? '分片直传' : '上传中';
         const started = performance.now();
         await S.client.putBlob(fileKey, file, {
           contentType: mime,
@@ -1271,20 +1172,10 @@
         patchUpload(up);
 
         const msg = {
-          id: 'm_' + randId(8),
-          threadId: tid,
-          type: kind,
-          fileKey,
-          thumbKey,
-          fileName: file.name || 'file',
-          fileSize: file.size,
-          fileMime: mime,
-          deviceId: S.device.id,
-          deviceName: S.device.name,
-          deviceKind: S.device.kind,
-          createdAt: Date.now()
+          id: 'm_' + randId(8), threadId: tid, type: kind, fileKey, thumbKey,
+          fileName: file.name || 'file', fileSize: file.size, fileMime: mime,
+          deviceId: S.device.id, deviceName: S.device.name, deviceKind: S.device.kind, createdAt: Date.now()
         };
-
         S.uploads = S.uploads.filter(u => u !== up);
         await appendMessage(tid, msg, file.size);
         await syncFilesStats();
@@ -1314,10 +1205,7 @@
         }
       }
     }
-    if (files.length) {
-      e.preventDefault();
-      uploadFiles(files);
-    }
+    if (files.length) { e.preventDefault(); uploadFiles(files); }
   });
 
   $('#btnClip').onclick = async () => {
@@ -1325,9 +1213,9 @@
       const text = await navigator.clipboard.readText();
       if (!text.trim()) return toast('剪贴板里没有文字');
       await sendText(text);
-      toast('已从剪贴板发送');
+      toast('已发送剪贴板文字');
     } catch {
-      toast('读取剪贴板失败（需 HTTPS 且授予权限）');
+      toast('读取剪贴板失败（请允许权限）');
     }
   };
 
@@ -1360,20 +1248,15 @@
     if (e.dataTransfer?.files?.length) uploadFiles([...e.dataTransfer.files]);
   });
 
-  /* ============================== UI Controls ============================== */
-  $('#btnNew').onclick = () => createThread();
-  $('#btnNew2').onclick = () => createThread();
-  $('#btnBack').onclick = () => { document.body.dataset.mview = 'list'; };
+  /* ============================== Navigation & Actions ============================== */
+  $('#btnNew').onclick = goNewHome;
   $('#btnSync').onclick = () => syncAll({ quiet: false, includeStats: true });
 
-  $('#q').addEventListener('input', (e) => {
-    S.query = e.target.value.trim();
-    renderRail();
-  });
+  $('#q').addEventListener('input', (e) => { S.query = e.target.value.trim(); renderRail(); });
 
-  $('#filters').querySelectorAll('.chip').forEach(c => c.onclick = () => {
-    S.filter = c.dataset.f;
-    $('#filters').querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c));
+  $('#railNav').querySelectorAll('.nav-row').forEach(btn => btn.onclick = () => {
+    S.filter = btn.dataset.f;
+    $('#railNav').querySelectorAll('.nav-row').forEach(b => b.classList.toggle('on', b === btn));
     renderRail();
   });
 
@@ -1383,7 +1266,6 @@
     const next = prompt('修改对话名称', t?.title || '');
     if (next && next.trim()) updateThreadMeta(S.activeId, { title: next.trim(), autoTitle: false });
   };
-  $('#mTitle').onclick = () => { if (S.activeId) $('#btnRename').click(); };
 
   $('#btnPin').onclick = () => {
     if (!S.activeId) return;
@@ -1396,88 +1278,54 @@
     if (!S.activeId) return;
     const t = S.threads.get(S.activeId);
     updateThreadMeta(S.activeId, { archived: !t.archived });
-    toast(!t.archived ? '已归档' : '已恢复到全部');
+    toast(!t.archived ? '已归档' : '已恢复');
   };
 
   $('#btnDelete').onclick = () => { if (S.activeId) deleteThread(S.activeId); };
 
-  // Mobile aside drawer
-  function toggleAside(open) {
-    $('#aside').classList.toggle('open', open);
-    $('#asideMask').hidden = !open;
-  }
-  $('#btnMobileInfo').onclick = () => toggleAside(true);
-  $('#btnHeadInfo').onclick = () => toggleAside(true);
-  $('#btnCloseAside').onclick = () => toggleAside(false);
-  $('#asideMask').onclick = () => toggleAside(false);
-  $('#btnMeBar').onclick = (e) => {
-    if (e.target.closest('#btnPairOpen')) return;
-    if (window.matchMedia('(max-width:1200px)').matches) toggleAside(true);
-  };
-
-  // Lightbox
   $('#lbClose').onclick = () => { $('#lightbox').hidden = true; $('#lbImg').src = ''; };
   $('#lightbox').onclick = (e) => { if (e.target === $('#lightbox') || e.target.classList.contains('lb-body')) { $('#lightbox').hidden = true; $('#lbImg').src = ''; } };
 
-  // Switch space
-  $('#btnSwitchSpace').onclick = () => {
-    toggleAside(false);
-    showSetup();
-  };
+  $('#btnSwitchSpace').onclick = () => { toggleAside(false); showSetup(); };
 
   /* ============================== Pairing Modal & QR Scanner ============================== */
   function openPairModal() {
-    if (!S.cfg || S.cfg.mode !== 'cos') {
-      return toast('当前是本地试用模式，接入腾讯云 COS 后可生成跨设备二维码');
-    }
+    if (!S.cfg || S.cfg.mode !== 'cos') return toast('接入腾讯云 COS 后可生成跨设备二维码');
     $('#genPass').value = '';
     $('#genOutBox').hidden = true;
     $('#genCodeOut').value = '';
     try {
-      const qrUrl = encodeDirectQrUrl(S.cfg);
-      window.GoatQR.drawToCanvas($('#qrCanvas'), qrUrl, { size: 248, margin: 4 });
+      window.GoatQR.drawToCanvas($('#qrCanvas'), encodeDirectQrUrl(S.cfg), { size: 280, margin: 4 });
     } catch (err) {
       toast('二维码生成失败：' + err.message);
     }
     $('#pairModal').hidden = false;
   }
-  $('#btnPairOpen').onclick = openPairModal;
   $('#btnPairAside').onclick = () => { toggleAside(false); openPairModal(); };
   $('#btnPairClose').onclick = () => { $('#pairModal').hidden = true; };
   $('#pairModal').onclick = (e) => { if (e.target === $('#pairModal')) $('#pairModal').hidden = true; };
 
   $('#btnGenCode').onclick = async () => {
     const pass = $('#genPass').value.trim();
-    if (pass.length < 4) return toast('请设至少 4 位临时配对口令');
+    if (pass.length < 4) return toast('请设至少 4 位临时口令');
     try {
       const code = await encodePairingCode({
-        bucket: S.cfg.bucket,
-        region: S.cfg.region,
-        secretId: S.cfg.secretId,
-        secretKey: S.cfg.secretKey,
-        prefix: S.cfg.prefix || 'goat/'
+        bucket: S.cfg.bucket, region: S.cfg.region, secretId: S.cfg.secretId, secretKey: S.cfg.secretKey, prefix: S.cfg.prefix || 'goat/'
       }, pass);
       $('#genCodeOut').value = code;
       $('#genOutBox').hidden = false;
       toast('加密配对码已生成');
-    } catch (err) {
-      toast(err.message);
-    }
+    } catch (err) { toast(err.message); }
   };
-
   $('#btnCopyCode').onclick = () => copyText($('#genCodeOut').value, '已复制配对码');
 
-  // Camera + Photo QR Scanner
   let scanStream = null;
   let scanRaf = 0;
 
   function stopScanner() {
     cancelAnimationFrame(scanRaf);
     scanRaf = 0;
-    if (scanStream) {
-      scanStream.getTracks().forEach(t => t.stop());
-      scanStream = null;
-    }
+    if (scanStream) { scanStream.getTracks().forEach(t => t.stop()); scanStream = null; }
     const v = $('#scanVideo');
     if (v) v.srcObject = null;
     $('#scanModal').hidden = true;
@@ -1487,13 +1335,12 @@
     stopScanner();
     $('#setupErr').textContent = '';
     try {
-      const direct = tryDecodeDirectPayload(rawValue);
-      if (direct) {
+      if (tryDecodeDirectPayload(rawValue)) {
         toast('识别成功，正在自动接入…');
         await connectFromScannedOrPasted(rawValue, '', $('#pairDeviceIn').value);
       } else {
         $('#pairCodeIn').value = rawValue;
-        toast('已识别配对码，请输入配对口令后点击接入');
+        toast('已识别加密配对码，请输入口令');
         $('#pairPassIn').focus();
       }
     } catch (err) {
@@ -1514,16 +1361,12 @@
     const hasNative = 'BarcodeDetector' in window;
     const hasJsQr = typeof window.jsQR === 'function';
     if ((!hasNative && !hasJsQr) || !navigator.mediaDevices?.getUserMedia) {
-      toast('当前环境无法调用镜头，请点「从相册选二维码图片」或用系统相机扫屏幕');
-      return;
+      return toast('当前环境无法调用镜头，请点「从相册选二维码图片」');
     }
     try {
       const detector = hasNative ? new window.BarcodeDetector({ formats: ['qr_code'] }) : null;
       const offCanvas = document.createElement('canvas');
-      scanStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'environment' } },
-        audio: false
-      });
+      scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
       const video = $('#scanVideo');
       video.srcObject = scanStream;
       await video.play();
@@ -1547,18 +1390,15 @@
               offCanvas.getContext('2d').drawImage(video, 0, 0, offCanvas.width, offCanvas.height);
               found = decodeQrFromCanvas(offCanvas);
             }
-            if (found) {
-              await handleQrDetected(found);
-              return;
-            }
+            if (found) { await handleQrDetected(found); return; }
           } catch {}
         }
         scanRaf = requestAnimationFrame(tick);
       };
       scanRaf = requestAnimationFrame(tick);
-    } catch (err) {
+    } catch {
       stopScanner();
-      $('#setupErr').textContent = '无法打开相机（请允许相机权限，或点「从相册选二维码图片」）';
+      $('#setupErr').textContent = '无法打开相机（请允许权限，或点「从相册选二维码图片」）';
     }
   }
 
@@ -1569,8 +1409,7 @@
       let found = null;
       if ('BarcodeDetector' in window) {
         try {
-          const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-          const codes = await detector.detect(bmp);
+          const codes = await new window.BarcodeDetector({ formats: ['qr_code'] }).detect(bmp);
           if (codes && codes.length && codes[0].rawValue) found = codes[0].rawValue;
         } catch {}
       }
@@ -1583,13 +1422,9 @@
         found = decodeQrFromCanvas(cv);
       }
       bmp.close();
-      if (!found) {
-        return toast('图片里没有识别到二维码');
-      }
+      if (!found) return toast('图片里没有识别到二维码');
       await handleQrDetected(found);
-    } catch (err) {
-      toast('识码失败：' + (err.message || '请重试'));
-    }
+    } catch (err) { toast('识码失败：' + (err.message || '请重试')); }
   }
 
   $('#btnScanQr').onclick = startCameraScan;
@@ -1607,16 +1442,9 @@
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     S.deferredPrompt = e;
-    $('#btnInstallRail').hidden = false;
     $('#btnInstallNow').hidden = false;
   });
-
-  function openInstallModal() {
-    $('#installModal').hidden = false;
-    $('#btnInstallNow').hidden = !S.deferredPrompt;
-  }
-  $('#btnInstallRail').onclick = openInstallModal;
-  $('#btnInstallAside').onclick = () => { toggleAside(false); openInstallModal(); };
+  $('#btnInstallAside').onclick = () => { toggleAside(false); $('#installModal').hidden = false; $('#btnInstallNow').hidden = !S.deferredPrompt; };
   $('#btnInstallClose').onclick = () => { $('#installModal').hidden = true; };
   $('#installModal').onclick = (e) => { if (e.target === $('#installModal')) $('#installModal').hidden = true; };
   $('#btnInstallNow').onclick = async () => {
@@ -1635,19 +1463,13 @@
     try {
       const payload = await new Promise((resolve) => {
         const req = indexedDB.open('transfer_goat_share_inbox', 1);
-        req.onupgradeneeded = () => {
-          if (!req.result.objectStoreNames.contains('inbox')) req.result.createObjectStore('inbox', { keyPath: 'id' });
-        };
+        req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains('inbox')) req.result.createObjectStore('inbox', { keyPath: 'id' }); };
         req.onsuccess = () => {
           const db = req.result;
           const tx = db.transaction('inbox', 'readwrite');
           const store = tx.objectStore('inbox');
           const g = store.get('latest');
-          g.onsuccess = () => {
-            const val = g.result;
-            if (val) store.delete('latest');
-            resolve(val || null);
-          };
+          g.onsuccess = () => { const val = g.result; if (val) store.delete('latest'); resolve(val || null); };
           g.onerror = () => resolve(null);
         };
         req.onerror = () => resolve(null);
@@ -1670,13 +1492,13 @@
       $('#installModal').hidden = true;
       $('#lightbox').hidden = true;
       stopScanner();
+      setDrawer(false);
       toggleAside(false);
     }
   });
 
   /* ============================== Start ============================== */
   (async function init() {
-    // 1-scan auto-join via URL fragment #q=... (never transmitted to GitHub server)
     if (location.hash && location.hash.startsWith('#q=')) {
       const rawHash = location.hash;
       try { history.replaceState(null, '', location.pathname + location.search); } catch {}
@@ -1692,18 +1514,15 @@
           return;
         }
       } catch (err) {
-        showSetup('扫码接入失败：' + (err.message || '请确认 COS 跨域已配置'));
+        showSetup('扫码接入失败：' + (err.message || '请确认 COS 跨域配置'));
         return;
       }
     }
 
     const saved = loadJson(CFG_KEY, null);
     if (saved && (saved.mode === 'demo' || (saved.mode === 'cos' && saved.bucket && saved.secretId && saved.secretKey))) {
-      try {
-        await bootWithConfig(saved);
-      } catch (err) {
-        showSetup('上次配置连接失败：' + err.message);
-      }
+      try { await bootWithConfig(saved); }
+      catch (err) { showSetup('上次配置连接失败：' + err.message); }
     } else {
       showSetup();
     }
