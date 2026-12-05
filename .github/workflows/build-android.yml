@@ -108,19 +108,34 @@ jobs:
           import android.graphics.Color;
           import android.os.Bundle;
           import android.view.Window;
+          import android.webkit.JavascriptInterface;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {
+              private void applyBars(boolean dark) {
+                  Window w = getWindow();
+                  w.setStatusBarColor(Color.parseColor(dark ? "#131312" : "#efeee8"));
+                  w.setNavigationBarColor(Color.parseColor(dark ? "#1b1a18" : "#faf9f5"));
+                  WindowInsetsControllerCompat ctrl = new WindowInsetsControllerCompat(w, w.getDecorView());
+                  ctrl.setAppearanceLightStatusBars(!dark);
+                  ctrl.setAppearanceLightNavigationBars(!dark);
+              }
+
+              private class NativeBridge {
+                  @JavascriptInterface
+                  public void setTheme(final String mode) {
+                      runOnUiThread(() -> applyBars("dark".equals(mode)));
+                  }
+              }
+
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
-                  Window w = getWindow();
-                  w.setStatusBarColor(Color.parseColor("#efeee8"));
-                  w.setNavigationBarColor(Color.parseColor("#faf9f5"));
-                  WindowInsetsControllerCompat ctrl = new WindowInsetsControllerCompat(w, w.getDecorView());
-                  ctrl.setAppearanceLightStatusBars(true);
-                  ctrl.setAppearanceLightNavigationBars(true);
+                  applyBars(false);
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().addJavascriptInterface(new NativeBridge(), "GoatNative");
+                  }
               }
           }
           ''', encoding='utf-8')

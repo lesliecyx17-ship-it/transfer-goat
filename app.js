@@ -120,6 +120,9 @@
     document.documentElement.dataset.theme = mode;
     const meta = $('#metaTheme');
     if (meta) meta.content = mode === 'dark' ? '#131312' : '#efeee8';
+    if (window.GoatNative && typeof window.GoatNative.setTheme === 'function') {
+      try { window.GoatNative.setTheme(mode); } catch {}
+    }
     try { localStorage.setItem(THEME_KEY, mode); } catch {}
     document.querySelectorAll('#themeSeg .tseg').forEach(b => b.classList.toggle('on', b.dataset.t === mode));
   }
