@@ -103,9 +103,11 @@ jobs:
               styles.write_text(txt, encoding='utf-8')
 
           main_act = Path('/tmp/cap-build/android/app/src/main/java/com/transfergoat/app/MainActivity.java')
-          main_act.write_text('''package com.transfergoat.app;
+          main_act.write_text(r'''package com.transfergoat.app;
 
           import android.app.DownloadManager;
+          import android.content.ClipData;
+          import android.content.ContentResolver;
           import android.content.Context;
           import android.content.Intent;
           import android.database.Cursor;
@@ -113,15 +115,28 @@ jobs:
           import android.net.Uri;
           import android.os.Bundle;
           import android.os.Environment;
+          import android.provider.OpenableColumns;
+          import android.util.Base64;
           import android.view.Window;
           import android.webkit.JavascriptInterface;
           import android.webkit.MimeTypeMap;
           import android.widget.Toast;
+          import androidx.core.content.IntentCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
+          import java.io.ByteArrayOutputStream;
+          import java.io.File;
+          import java.io.FileInputStream;
+          import java.io.FileOutputStream;
+          import java.io.InputStream;
+          import java.util.ArrayList;
+          import java.util.List;
+          import org.json.JSONArray;
           import org.json.JSONObject;
 
           public class MainActivity extends BridgeActivity {
+              private final List<JSONObject> pendingShares = new ArrayList<>();
+
               private void applyBars(boolean dark) {
                   Window w = getWindow();
                   w.setStatusBarColor(Color.parseColor(dark ? "#131312" : "#efeee8"));
@@ -171,10 +186,175 @@ jobs:
                   });
               }
 
+              private String queryFileName(Uri uri) {
+                  String name = null;
+                  if ("content".equals(uri.getScheme())) {
+                      Cursor cursor = null;
+                      try {
+                          cursor = getContentResolver().query(uri, null, null, null, null);
+                          if (cursor != null && cursor.moveToFirst()) {
+                              int idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                              if (idx != -1) name = cursor.getString(idx);
+                          }
+                      } catch (Exception ignored) {
+                      } finally {
+                          if (cursor != null) cursor.close();
+                      }
+                  }
+                  if (name == null || name.trim().isEmpty()) {
+                      String seg = uri.getLastPathSegment();
+                      if (seg != null && !seg.trim().isEmpty()) {
+                          int slash = seg.lastIndexOf('/');
+                          name = slash >= 0 ? seg.substring(slash + 1) : seg;
+                      } else {
+                          name = "shared_file_" + System.currentTimeMillis();
+                      }
+                  }
+                  return name.replaceAll("[\\\\/:*?\"<>|]", "_");
+              }
+
+              private File resolveUniqueFile(File dir, String fileName) {
+                  File file = new File(dir, fileName);
+                  if (!file.exists()) return file;
+                  int dot = fileName.lastIndexOf('.');
+                  String base = dot > 0 ? fileName.substring(0, dot) : fileName;
+                  String ext = dot > 0 ? fileName.substring(dot + 1) : "";
+                  int counter = 1;
+                  while (file.exists()) {
+                      String next = !ext.isEmpty() ? (base + "(" + counter + ")." + ext) : (base + "(" + counter + ")");
+                      file = new File(dir, next);
+                      counter++;
+                  }
+                  return file;
+              }
+
+              private JSONObject copyUriToSandbox(Uri uri, String fallbackMime) {
+                  try {
+                      ContentResolver cr = getContentResolver();
+                      String fileName = queryFileName(uri);
+                      String mime = cr.getType(uri);
+                      if (mime == null || mime.trim().isEmpty()) mime = resolveMime(fileName, fallbackMime);
+                      File targetDir = new File(getFilesDir(), "shared_imports");
+                      if (!targetDir.exists()) targetDir.mkdirs();
+                      File targetFile = resolveUniqueFile(targetDir, fileName);
+                      InputStream in = cr.openInputStream(uri);
+                      if (in == null) return null;
+                      try (InputStream input = in; FileOutputStream output = new FileOutputStream(targetFile)) {
+                          byte[] buf = new byte[8192];
+                          int len;
+                          while ((len = input.read(buf)) != -1) {
+                              output.write(buf, 0, len);
+                          }
+                          output.flush();
+                      }
+                      JSONObject obj = new JSONObject();
+                      obj.put("path", targetFile.getAbsolutePath());
+                      obj.put("name", fileName);
+                      obj.put("mime", mime);
+                      obj.put("size", targetFile.length());
+                      return obj;
+                  } catch (Exception e) {
+                      return null;
+                  }
+              }
+
+              private void processIncomingShareIntent(Intent incoming) {
+                  if (incoming == null) return;
+                  String action = incoming.getAction();
+                  if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
+
+                  final List<Uri> uris = new ArrayList<>();
+                  if (Intent.ACTION_SEND.equals(action)) {
+                      Uri u = IntentCompat.getParcelableExtra(incoming, Intent.EXTRA_STREAM, Uri.class);
+                      if (u != null) uris.add(u);
+                  } else {
+                      ArrayList<Uri> list = IntentCompat.getParcelableArrayListExtra(incoming, Intent.EXTRA_STREAM, Uri.class);
+                      if (list != null) uris.addAll(list);
+                  }
+                  if (uris.isEmpty() && incoming.getClipData() != null) {
+                      ClipData cd = incoming.getClipData();
+                      for (int i = 0; i < cd.getItemCount(); i++) {
+                          Uri u = cd.getItemAt(i).getUri();
+                          if (u != null) uris.add(u);
+                      }
+                  }
+                  final String sharedText = incoming.getStringExtra(Intent.EXTRA_TEXT);
+                  final String fallbackMime = incoming.getType();
+
+                  // Clear action immediately to prevent duplicate import on rotation or theme switch
+                  incoming.setAction(null);
+
+                  if (uris.isEmpty() && (sharedText == null || sharedText.trim().isEmpty())) return;
+
+                  new Thread(() -> {
+                      try {
+                          JSONArray filesArr = new JSONArray();
+                          for (Uri uri : uris) {
+                              JSONObject copied = copyUriToSandbox(uri, fallbackMime);
+                              if (copied != null) filesArr.put(copied);
+                          }
+                          JSONObject payload = new JSONObject();
+                          if (filesArr.length() > 0) {
+                              payload.put("files", filesArr);
+                          } else if (sharedText != null && !sharedText.trim().isEmpty()) {
+                              payload.put("text", sharedText);
+                          } else {
+                              return;
+                          }
+                          synchronized (pendingShares) {
+                              pendingShares.add(payload);
+                          }
+                          emitJs("__goatNativeShare", "1");
+                      } catch (Exception ignored) {}
+                  }).start();
+              }
+
               private class NativeBridge {
                   @JavascriptInterface
                   public void setTheme(final String mode) {
                       runOnUiThread(() -> applyBars("dark".equals(mode)));
+                  }
+
+                  @JavascriptInterface
+                  public String consumePendingShares() {
+                      JSONArray arr = new JSONArray();
+                      synchronized (pendingShares) {
+                          for (JSONObject o : pendingShares) arr.put(o);
+                          pendingShares.clear();
+                      }
+                      return arr.toString();
+                  }
+
+                  @JavascriptInterface
+                  public String readSharedFileBase64(final String path) {
+                      try {
+                          if (path == null) return "";
+                          File base = new File(getFilesDir(), "shared_imports").getCanonicalFile();
+                          File f = new File(path).getCanonicalFile();
+                          if (!f.getPath().startsWith(base.getPath() + File.separator) || !f.isFile()) return "";
+                          if (f.length() > 20L * 1024L * 1024L) return "";
+                          ByteArrayOutputStream out = new ByteArrayOutputStream();
+                          try (FileInputStream in = new FileInputStream(f)) {
+                              byte[] buf = new byte[8192];
+                              int n;
+                              while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                          }
+                          return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+                      } catch (Exception e) {
+                          return "";
+                      }
+                  }
+
+                  @JavascriptInterface
+                  public void deleteSharedFile(final String path) {
+                      try {
+                          if (path == null) return;
+                          File base = new File(getFilesDir(), "shared_imports").getCanonicalFile();
+                          File f = new File(path).getCanonicalFile();
+                          if (f.getPath().startsWith(base.getPath() + File.separator) && f.isFile()) {
+                              f.delete();
+                          }
+                      } catch (Exception ignored) {}
                   }
 
                   @JavascriptInterface
@@ -265,17 +445,39 @@ jobs:
                   if (getBridge() != null && getBridge().getWebView() != null) {
                       getBridge().getWebView().addJavascriptInterface(new NativeBridge(), "GoatNative");
                   }
+                  processIncomingShareIntent(getIntent());
+              }
+
+              @Override
+              protected void onNewIntent(Intent intent) {
+                  super.onNewIntent(intent);
+                  setIntent(intent);
+                  processIncomingShareIntent(intent);
               }
           }
           ''', encoding='utf-8')
 
-          # Add CAMERA permission so in-app QR scanner works cleanly on Android
+          # Add CAMERA permission and System Share Sheet intent-filters (ACTION_SEND / ACTION_SEND_MULTIPLE)
           manifest = Path('/tmp/cap-build/android/app/src/main/AndroidManifest.xml')
           mtxt = manifest.read_text(encoding='utf-8')
           cam_perm = '    <uses-permission android:name="android.permission.CAMERA" />'
           if 'android.permission.CAMERA' not in mtxt:
               mtxt = mtxt.replace('<application', cam_perm + '\n\n    <application', 1)
-              manifest.write_text(mtxt, encoding='utf-8')
+          share_filters = (
+              '\n            <intent-filter>\n'
+              '                <action android:name="android.intent.action.SEND" />\n'
+              '                <category android:name="android.intent.category.DEFAULT" />\n'
+              '                <data android:mimeType="*/*" />\n'
+              '            </intent-filter>\n'
+              '            <intent-filter>\n'
+              '                <action android:name="android.intent.action.SEND_MULTIPLE" />\n'
+              '                <category android:name="android.intent.category.DEFAULT" />\n'
+              '                <data android:mimeType="*/*" />\n'
+              '            </intent-filter>'
+          )
+          if 'android.intent.action.SEND' not in mtxt:
+              mtxt = mtxt.replace('</intent-filter>', '</intent-filter>' + share_filters, 1)
+          manifest.write_text(mtxt, encoding='utf-8')
 
           # Auto-bump Android versionCode & versionName on every build
           import os, re

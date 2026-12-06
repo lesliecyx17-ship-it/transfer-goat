@@ -662,6 +662,7 @@
     await syncAll({ quiet: false, includeStats: true });
     startPolling();
     await checkSharedInbox();
+    await consumeNativeShares();
   }
 
   /* ============================== Threads ============================== */
@@ -2182,6 +2183,65 @@
       toast('已接收系统分享内容');
     } catch {}
   }
+
+  let consumingNativeShares = false;
+  async function consumeNativeShares() {
+    if (consumingNativeShares || !S.client) return;
+    if (!window.GoatNative || typeof window.GoatNative.consumePendingShares !== 'function') return;
+    consumingNativeShares = true;
+    try {
+      const raw = window.GoatNative.consumePendingShares();
+      const items = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(items) || !items.length) return;
+
+      for (const item of items) {
+        if (item.files && item.files.length) {
+          const fileObjs = [];
+          const cleanupPaths = [];
+          for (const f of item.files) {
+            try {
+              let blob = null;
+              if (f.path) {
+                const encodedPath = f.path.split('/').map(seg => encodeURIComponent(seg)).join('/');
+                try {
+                  const res = await fetch(`${location.origin}/_capacitor_file_${encodedPath}`);
+                  if (res.ok) blob = await res.blob();
+                } catch {}
+                if (!blob && typeof window.GoatNative.readSharedFileBase64 === 'function') {
+                  const b64 = window.GoatNative.readSharedFileBase64(f.path);
+                  if (b64) {
+                    const bin = atob(b64);
+                    const bytes = new Uint8Array(bin.length);
+                    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+                    blob = new Blob([bytes], { type: f.mime || 'application/octet-stream' });
+                  }
+                }
+              }
+              if (blob) {
+                fileObjs.push(new File([blob], f.name || 'shared_file', { type: f.mime || blob.type || 'application/octet-stream' }));
+                if (f.path) cleanupPaths.push(f.path);
+              }
+            } catch {}
+          }
+          if (fileObjs.length) {
+            await uploadFiles(fileObjs);
+            if (typeof window.GoatNative.deleteSharedFile === 'function') {
+              cleanupPaths.forEach(p => { try { window.GoatNative.deleteSharedFile(p); } catch {} });
+            }
+            toast(`已接收系统分享的 ${fileObjs.length} 个文件`);
+          }
+        } else if (item.text) {
+          await sendText(item.text);
+          toast('已接收系统分享的文字');
+        }
+      }
+    } catch (err) {
+      toast('接收系统分享失败：' + (err.message || '请重试'));
+    } finally {
+      consumingNativeShares = false;
+    }
+  }
+  window.__goatNativeShare = () => { if (S.client) consumeNativeShares(); };
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
