@@ -46,7 +46,9 @@
     deferredPrompt: null,
     ghostMode: false,
     ghostMsgs: new Map(),
-    ghostEtagMap: new Map()
+    ghostEtagMap: new Map(),
+    selectMode: false,
+    selectedIds: new Set()
   };
   const GHOST_TTL = 15 * 60 * 1000; // 15 minutes auto-purge
 
@@ -522,12 +524,17 @@
       const metaObjs = [];
       const msgObjs = [];
       const seenThreads = new Set();
+      const seenMsgKeys = new Map();
 
       for (const o of objs) {
         const mMeta = o.key.match(/^threads\/([^/]+)\/meta\.json$/);
         if (mMeta) { seenThreads.add(mMeta[1]); metaObjs.push({ tid: mMeta[1], obj: o }); continue; }
         const mMsg = o.key.match(/^threads\/([^/]+)\/msgs\/([^/]+)\.json$/);
-        if (mMsg) msgObjs.push({ tid: mMsg[1], obj: o });
+        if (mMsg) {
+          msgObjs.push({ tid: mMsg[1], obj: o });
+          if (!seenMsgKeys.has(mMsg[1])) seenMsgKeys.set(mMsg[1], new Set());
+          seenMsgKeys.get(mMsg[1]).add(o.key);
+        }
       }
 
       for (const tid of [...S.threads.keys()]) {
@@ -543,6 +550,21 @@
         const meta = await S.client.getJson(obj.key).catch(() => null);
         if (meta && meta.id) { S.threads.set(tid, meta); S.etagMap.set(obj.key, obj.etag); }
       }));
+
+      let activeChanged = false;
+      for (const [tid, mMap] of S.messages.entries()) {
+        if (!seenThreads.has(tid)) continue;
+        const alive = seenMsgKeys.get(tid) || new Set();
+        for (const [mid, m] of [...mMap.entries()]) {
+          const mk = `threads/${tid}/msgs/${String(m.createdAt).padStart(15, '0')}-${mid}.json`;
+          if (!alive.has(mk)) {
+            mMap.delete(mid);
+            S.etagMap.delete(mk);
+            S.selectedIds.delete(mid);
+            if (tid === S.activeId) activeChanged = true;
+          }
+        }
+      }
 
       const newMsgObjs = msgObjs.filter(({ obj }) => !S.etagMap.has(obj.key));
       let activeGotNew = false;
@@ -582,7 +604,7 @@
       saveLocalCache();
       renderRail();
       renderAside();
-      if (activeGotNew || !quiet) {
+      if (activeGotNew || activeChanged || !quiet) {
         renderMain();
         if (activeGotNew) requestAnimationFrame(scrollBottom);
       }
@@ -736,6 +758,132 @@
     }
   }
 
+  /* ============================== Multi-Select & Batch Delete Messages ============================== */
+  function currentStreamMessages() {
+    if (S.ghostMode) return [...S.ghostMsgs.values()].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    if (S.activeId && S.threads.has(S.activeId)) return threadMessages(S.activeId);
+    return [];
+  }
+
+  function updateSelectBar() {
+    const on = S.selectMode;
+    document.body.classList.toggle('select-mode', on);
+    $('#composerPill').hidden = on;
+    $('#selectBar').hidden = !on;
+    if (!on) return;
+    const all = currentStreamMessages();
+    const n = S.selectedIds.size;
+    $('#selCount').textContent = `已选 ${n} 条`;
+    $('#btnSelAll').textContent = (all.length > 0 && n === all.length) ? '取消全选' : '全选';
+    const delBtn = $('#btnSelDelete');
+    delBtn.disabled = n === 0;
+    delBtn.querySelector('span').textContent = n > 0 ? `删除 (${n})` : '删除';
+  }
+
+  let selectEnteredAt = 0;
+  function enterSelectMode(initialMid) {
+    if (!currentStreamMessages().length) return;
+    S.selectMode = true;
+    selectEnteredAt = Date.now();
+    S.selectedIds.clear();
+    if (initialMid) S.selectedIds.add(initialMid);
+    if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
+    renderMain();
+  }
+
+  function exitSelectMode() {
+    if (!S.selectMode) return;
+    S.selectMode = false;
+    S.selectedIds.clear();
+    updateSelectBar();
+    document.querySelectorAll('#streamIn .msg.selected').forEach(el => el.classList.remove('selected'));
+  }
+
+  function toggleSelectMsg(mid) {
+    if (!mid) return;
+    if (S.selectedIds.has(mid)) S.selectedIds.delete(mid);
+    else S.selectedIds.add(mid);
+    const el = document.querySelector(`#streamIn .msg[data-mid="${mid}"]`);
+    if (el) el.classList.toggle('selected', S.selectedIds.has(mid));
+    updateSelectBar();
+  }
+
+  async function deleteSelectedMessages() {
+    const ids = [...S.selectedIds];
+    if (!ids.length) return;
+    const inGhost = S.ghostMode;
+    const tid = S.activeId;
+    const map = inGhost ? S.ghostMsgs : (tid ? S.messages.get(tid) : null);
+    if (!map) return;
+
+    const targets = ids.map(id => map.get(id)).filter(Boolean);
+    if (!targets.length) return;
+    const fileCnt = targets.filter(m => m.fileKey).length;
+    const tip = fileCnt > 0
+      ? `确定删除选中的 ${targets.length} 条消息？\n其中包含 ${fileCnt} 个云端文件，将一并从云端彻底清除。`
+      : `确定删除选中的 ${targets.length} 条消息？`;
+    if (!confirm(tip)) return;
+
+    const keys = [];
+    for (const m of targets) {
+      const msgKey = inGhost
+        ? `ephemeral/msgs/${String(m.createdAt).padStart(15, '0')}-${m.id}.json`
+        : `threads/${tid}/msgs/${String(m.createdAt).padStart(15, '0')}-${m.id}.json`;
+      keys.push(msgKey);
+      if (m.fileKey) keys.push(m.fileKey);
+      if (m.thumbKey) keys.push(m.thumbKey);
+      map.delete(m.id);
+      if (inGhost) S.ghostEtagMap.delete(msgKey);
+      else S.etagMap.delete(msgKey);
+      if (S.dlMap[m.id]) delete S.dlMap[m.id];
+    }
+    saveJson(DL_KEY, S.dlMap);
+
+    let updatedMeta = null;
+    if (!inGhost && tid && S.threads.has(tid)) {
+      const meta = S.threads.get(tid);
+      const rest = threadMessages(tid);
+      const last = rest[rest.length - 1];
+      meta.msgCount = rest.length;
+      meta.fileCount = rest.filter(m => !!m.fileKey).length;
+      meta.totalBytes = rest.reduce((n, m) => n + (m.fileSize || 0), 0);
+      meta.preview = last
+        ? (last.type === 'text' ? (last.text || '').replace(/\s+/g, ' ').slice(0, 48) : `[文件] ${last.fileName}`)
+        : '空对话';
+      if (last) meta.updatedAt = last.createdAt;
+      updatedMeta = meta;
+    }
+
+    S.selectMode = false;
+    S.selectedIds.clear();
+    renderRail();
+    renderMain();
+
+    try {
+      await S.client.deleteMany(keys);
+      if (updatedMeta) await S.client.putJson(`threads/${tid}/meta.json`, updatedMeta);
+      if (fileCnt > 0) await syncFilesStats();
+      saveLocalCache();
+      renderAside();
+      toast(`已删除 ${targets.length} 条消息`);
+    } catch (err) {
+      toast('部分消息清理失败：' + err.message);
+    }
+  }
+
+  $('#btnSelCancel').onclick = exitSelectMode;
+  $('#btnSelAll').onclick = () => {
+    const all = currentStreamMessages();
+    if (!all.length) return;
+    if (S.selectedIds.size === all.length) S.selectedIds.clear();
+    else all.forEach(m => S.selectedIds.add(m.id));
+    document.querySelectorAll('#streamIn .msg[data-mid]').forEach(el => {
+      el.classList.toggle('selected', S.selectedIds.has(el.dataset.mid));
+    });
+    updateSelectBar();
+  };
+  $('#btnSelDelete').onclick = deleteSelectedMessages;
+
   /* ============================== Ghost / Ephemeral Mode ============================== */
   async function syncGhost({ quiet = false } = {}) {
     if (!S.client) return;
@@ -775,15 +923,16 @@
         }
       }
 
+      let ghostRemoved = false;
       for (const id of [...S.ghostMsgs.keys()]) {
-        if (!seenIds.has(id)) S.ghostMsgs.delete(id);
+        if (!seenIds.has(id)) { S.ghostMsgs.delete(id); S.selectedIds.delete(id); ghostRemoved = true; }
       }
 
       if (expiredKeys.length) {
         S.client.deleteMany(expiredKeys).catch(() => {});
       }
 
-      if (S.ghostMode && (gotNew || !quiet)) {
+      if (S.ghostMode && (gotNew || ghostRemoved || !quiet)) {
         renderMain();
         if (gotNew) requestAnimationFrame(scrollBottom);
       }
@@ -806,6 +955,7 @@
   }
 
   function setGhostMode(on) {
+    exitSelectMode();
     S.ghostMode = !!on;
     document.body.classList.toggle('ghost-mode', S.ghostMode);
     if (S.ghostMode) {
@@ -826,6 +976,7 @@
   function openThread(tid) {
     const meta = S.threads.get(tid);
     if (!meta) return;
+    exitSelectMode();
     if (S.ghostMode) {
       S.ghostMode = false;
       S.ghostMsgs.clear();
@@ -846,6 +997,7 @@
   }
 
   function goNewHome() {
+    exitSelectMode();
     if (S.ghostMode) {
       S.ghostMode = false;
       S.ghostMsgs.clear();
@@ -860,6 +1012,7 @@
   }
 
   window.addEventListener('popstate', () => {
+    if (S.selectMode) { exitSelectMode(); return; }
     if (!$('#previewModal').hidden) { closePreview(); return; }
     if (!$('#threadMenu').hidden) { closeThreadMenu(); return; }
     if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lbImg').src = ''; return; }
@@ -877,6 +1030,7 @@
     $('#tmTitle').textContent = t.title;
     $('#tmPinTxt').textContent = t.pinned ? '取消置顶' : '置顶对话';
     $('#tmArchiveTxt').textContent = t.archived ? '取消归档' : '归档对话';
+    $('#tmSelect').hidden = !(tid === S.activeId && threadMessages(tid).length > 0);
     $('#threadMenu').hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
   }
@@ -906,6 +1060,10 @@
     if (!t) return;
     updateThreadMeta(tid, { archived: !t.archived });
     toast(!t.archived ? '已归档' : '已恢复到全部');
+  };
+  $('#tmSelect').onclick = () => {
+    closeThreadMenu();
+    enterSelectMode();
   };
   $('#tmDelete').onclick = () => {
     const tid = menuTid; closeThreadMenu();
@@ -1233,7 +1391,9 @@
 
   function renderMessage(m) {
     const mine = S.device && m.deviceId === S.device.id;
-    const cls = `msg ${mine ? 'mine' : 'theirs'}`;
+    const sel = S.selectMode && S.selectedIds.has(m.id);
+    const cls = `msg ${mine ? 'mine' : 'theirs'}${sel ? ' selected' : ''}`;
+    const chk = `<span class="sel-chk" aria-hidden="true"><svg class="i xs"><use href="#i-check"/></svg></span>`;
     const who = mine
       ? '<span class="dev">本机</span>'
       : `<span class="dev dev-${devColorIdx(m.deviceId)}"><svg class="i"><use href="#i-${devIconName(m.deviceKind)}"/></svg>${esc(m.deviceName || '其他设备')}</span>`;
@@ -1241,7 +1401,7 @@
 
     if (m.type === 'text') {
       return `<div class="${cls}" data-mid="${m.id}">
-        ${meta}
+        ${chk}${meta}
         <div class="bubble-wrap">
           <div class="bubble">${linkify(m.text)}</div>
           <button class="copy-btn" data-copy="${m.id}" title="复制"><svg class="i xs"><use href="#i-copy"/></svg></button>
@@ -1256,7 +1416,7 @@
 
     if (m.type === 'image' && IMG_RE.test(m.fileMime || '')) {
       return `<div class="${cls}" data-mid="${m.id}">
-        ${meta}
+        ${chk}${meta}
         <div class="media">
           <div class="thumb" data-lightbox="${m.id}">
             <img src="${esc(thumbUrl)}" alt="${esc(m.fileName)}" loading="lazy">
@@ -1281,7 +1441,7 @@
 
     if (m.type === 'video' && VID_RE.test(m.fileMime || '')) {
       return `<div class="${cls}" data-mid="${m.id}">
-        ${meta}
+        ${chk}${meta}
         <div class="media">
           <div class="thumb">
             <video src="${esc(inlineUrl)}" controls preload="metadata" playsinline></video>
@@ -1309,7 +1469,7 @@
     const isLive = S.dlLive.has(m.id);
     const subTxt = isLive ? '正在下载…' : isDone ? '<span class="dl-ok">✓ 已下载</span> · 点打开' : '点预览或用其他应用打开';
     return `<div class="${cls}" data-mid="${m.id}">
-      ${meta}
+      ${chk}${meta}
       <div class="file clickable" data-preview="${m.id}">
         <div class="fico" style="--c:${col}">${esc(ext)}</div>
         <div class="fbody">
@@ -1368,6 +1528,8 @@
     $('#btnHeroStatus').hidden = inGhost;
 
     if (!showStream) {
+      if (S.selectMode) exitSelectMode();
+      else updateSelectBar();
       $('#heroGreet').textContent = inGhost ? '无痕传输' : greetingText();
       return;
     }
@@ -1400,10 +1562,11 @@
     $('#streamIn').innerHTML = html || `<div style="text-align:center;color:var(--txt-3);font-size:13px;padding:56px 0">输入文字，或点下方 + 发送图片和文件</div>`;
 
     $('#streamIn').querySelectorAll('[data-copy]').forEach(btn => {
-      btn.onclick = () => { const m = msgMap.get(btn.dataset.copy); if (m) copyText(m.text, '已复制文字'); };
+      btn.onclick = () => { if (S.selectMode) return; const m = msgMap.get(btn.dataset.copy); if (m) copyText(m.text, '已复制文字'); };
     });
     $('#streamIn').querySelectorAll('[data-dl]').forEach(btn => {
       btn.onclick = (e) => {
+        if (S.selectMode) return;
         e.stopPropagation();
         const m = msgMap.get(btn.dataset.dl);
         if (m) triggerDownload(m, { openAfter: false });
@@ -1411,6 +1574,7 @@
     });
     $('#streamIn').querySelectorAll('[data-open]').forEach(btn => {
       btn.onclick = (e) => {
+        if (S.selectMode) return;
         e.stopPropagation();
         const m = msgMap.get(btn.dataset.open);
         if (m) openWithOtherApp(m);
@@ -1418,6 +1582,7 @@
     });
     $('#streamIn').querySelectorAll('[data-preview]').forEach(card => {
       card.onclick = (e) => {
+        if (S.selectMode) return;
         if (e.target.closest('button')) return;
         const m = msgMap.get(card.dataset.preview);
         if (m) openFilePreview(m);
@@ -1425,6 +1590,7 @@
     });
     $('#streamIn').querySelectorAll('[data-lightbox]').forEach(el => {
       el.onclick = () => {
+        if (S.selectMode) return;
         const m = msgMap.get(el.dataset.lightbox);
         if (!m) return;
         const dlUrl = mediaUrl(m.fileKey, { downloadName: m.fileName });
@@ -1439,6 +1605,54 @@
         $('#lightbox').hidden = false;
       };
     });
+
+    $('#streamIn').querySelectorAll('.msg[data-mid]').forEach(row => {
+      const mid = row.dataset.mid;
+      let lpTimer = null;
+      let lpFired = false;
+      let sx = 0, sy = 0;
+
+      row.addEventListener('touchstart', (e) => {
+        if (S.selectMode || e.touches.length !== 1) return;
+        lpFired = false;
+        sx = e.touches[0].clientX;
+        sy = e.touches[0].clientY;
+        clearTimeout(lpTimer);
+        lpTimer = setTimeout(() => {
+          lpFired = true;
+          enterSelectMode(mid);
+        }, 420);
+      }, { passive: true });
+
+      row.addEventListener('touchmove', (e) => {
+        if (!lpTimer || !e.touches.length) return;
+        if (Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) {
+          clearTimeout(lpTimer);
+          lpTimer = null;
+        }
+      }, { passive: true });
+
+      const cancelLp = () => { clearTimeout(lpTimer); lpTimer = null; };
+      row.addEventListener('touchend', cancelLp, { passive: true });
+      row.addEventListener('touchcancel', cancelLp, { passive: true });
+
+      row.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        if (!S.selectMode) enterSelectMode(mid);
+        else toggleSelectMsg(mid);
+      });
+
+      row.addEventListener('click', (e) => {
+        if (lpFired) { lpFired = false; e.preventDefault(); e.stopPropagation(); return; }
+        if (!S.selectMode) return;
+        if (Date.now() - selectEnteredAt < 350) { e.preventDefault(); e.stopPropagation(); return; }
+        e.preventDefault();
+        e.stopPropagation();
+        toggleSelectMsg(mid);
+      });
+    });
+
+    updateSelectBar();
   }
 
   function patchUpload(up) {
@@ -1975,6 +2189,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (S.selectMode) { exitSelectMode(); return; }
       $('#pairModal').hidden = true;
       $('#installModal').hidden = true;
       $('#lightbox').hidden = true;

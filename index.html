@@ -47,6 +47,8 @@
   <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5 19.5V11a7 7 0 0 1 14 0v8.5l-2.3-1.8-2.3 1.8-2.4-1.8-2.4 1.8-2.3-1.8L5 19.5z"/><circle cx="9.5" cy="11" r="1.1" fill="currentColor" stroke="none"/><circle cx="14.5" cy="11" r="1.1" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></symbol>
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M10.5 13.5l9-9M19.5 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2L18.5 7.5"/></symbol>
+  <symbol id="i-checks" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.2l2.8 2.8 5.4-5.6"/></symbol>
 </defs></svg>
 
 <!-- ================= 连接 / 配对页 ================= -->
@@ -257,7 +259,7 @@
 
       <!-- 底部大胶囊悬浮输入框（无论主页还是对话中随时直接发！） -->
       <div class="composer-wrap">
-        <div class="composer-pill">
+        <div class="composer-pill" id="composerPill">
           <button class="pill-ico" id="btnFile" title="发送文件">
             <svg class="i"><use href="#i-plus"/></svg>
           </button>
@@ -270,6 +272,14 @@
           </button>
           <button class="pill-send" id="btnSend" aria-label="发送">
             <svg class="i sm"><use href="#i-send"/></svg>
+          </button>
+        </div>
+        <div class="select-bar" id="selectBar" hidden>
+          <button class="sel-act" id="btnSelCancel" type="button">取消</button>
+          <button class="sel-act" id="btnSelAll" type="button">全选</button>
+          <span class="sel-count" id="selCount">已选 0 条</span>
+          <button class="sel-del" id="btnSelDelete" type="button" disabled>
+            <svg class="i sm"><use href="#i-trash"/></svg><span>删除</span>
           </button>
         </div>
       </div>
@@ -398,6 +408,7 @@
     <button class="action-item" id="tmPin"><svg class="i sm"><use href="#i-pin"/></svg><span id="tmPinTxt">置顶</span></button>
     <button class="action-item" id="tmRename"><svg class="i sm"><use href="#i-pencil"/></svg><span>重命名</span></button>
     <button class="action-item" id="tmArchive"><svg class="i sm"><use href="#i-archive"/></svg><span id="tmArchiveTxt">归档</span></button>
+    <button class="action-item" id="tmSelect" hidden><svg class="i sm"><use href="#i-checks"/></svg><span>多选删除消息</span></button>
     <div class="action-sep"></div>
     <button class="action-item danger" id="tmDelete"><svg class="i sm"><use href="#i-trash"/></svg><span>删除对话及云文件</span></button>
     <button class="action-cancel" id="tmCancel">取消</button>
