@@ -257,8 +257,19 @@ body.ghost-mode .composer-pill{border-style:dashed;border-width:1.5px;border-col
 .fbody{flex:1;min-width:0}
 .fname{font-size:13.5px;font-weight:560;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fmeta{display:flex;align-items:center;gap:5px;margin-top:2px;font-size:11px;color:var(--txt-3)}
-.fbtn{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--txt-2);background:var(--surface-2)}
+.fbtn{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--txt-2);background:var(--surface-2);transition:.12s}
 .fbtn:hover{background:var(--ink);color:var(--ink-fg)}
+.fbtn.ok-btn{color:var(--ok);background:rgba(45,166,119,.12)}
+.fbtn.ok-btn:hover{background:var(--ok);color:#fff}
+.file-acts{display:flex;align-items:center;gap:6px;flex:none}
+.file.clickable{cursor:pointer}
+.file.clickable:hover{border-color:var(--line-strong)}
+.dl-ok{color:var(--ok);font-weight:560}
+.pv-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:12px;overflow:auto}
+.pv-frame{width:100%;height:100%;flex:1;border:0;border-radius:12px;background:#fff}
+.pv-text{width:100%;max-width:860px;margin:0 auto;padding:18px 20px;border-radius:14px;background:var(--sheet);color:var(--txt);
+  font-family:var(--mono);font-size:13px;line-height:1.68;white-space:pre-wrap;word-break:break-word;overflow:auto}
+.pv-audio{margin:auto;width:min(420px,92%)}
 
 .prog{margin-top:6px}
 .bar{height:4px;border-radius:4px;background:var(--surface-2);overflow:hidden}

@@ -6,6 +6,7 @@
   const CFG_KEY = 'goat_cloud_cfg_v1';
   const DEV_KEY = 'goat_cloud_device_v1';
   const READ_KEY = 'goat_cloud_read_v1';
+  const DL_KEY = 'goat_cloud_dl_v1';
   const THEME_KEY = 'goat_cloud_theme_v1';
   const CACHE_PREFIX = 'goat_cloud_cache_v1_';
   const WEB_BASE = 'https://lesliecyx17-ship-it.github.io/transfer-goat/';
@@ -13,6 +14,9 @@
   const IMG_RE = /^image\/(jpeg|png|gif|webp|avif|bmp|svg\+xml)$/i;
   const THUMB_RE = /^image\/(jpeg|png|webp|avif|bmp)$/i;
   const VID_RE = /^video\//i;
+  const AUD_RE = /^audio\/|\.(mp3|wav|m4a|aac|ogg|flac)$/i;
+  const PDF_RE = /^application\/pdf$|\.pdf$/i;
+  const TXT_RE = /^(text\/|application\/(json|xml|javascript))|\.(txt|md|markdown|json|js|ts|jsx|tsx|py|java|c|cpp|h|hpp|cs|go|rs|sh|bat|ps1|css|html|xml|yaml|yml|toml|ini|csv|log|sql)$/i;
   const COLOR = {
     PDF: '#d64c4c', DOC: '#4a74d8', DOCX: '#4a74d8', XLS: '#299c72', XLSX: '#299c72',
     PPT: '#d97757', PPTX: '#d97757', ZIP: '#c97c24', RAR: '#c97c24', '7Z': '#c97c24',
@@ -37,6 +41,8 @@
     syncing: false,
     lastSyncAt: 0,
     readMap: loadJson(READ_KEY, {}),
+    dlMap: loadJson(DL_KEY, {}),
+    dlLive: new Map(),
     deferredPrompt: null,
     ghostMode: false,
     ghostMsgs: new Map(),
@@ -854,6 +860,7 @@
   }
 
   window.addEventListener('popstate', () => {
+    if (!$('#previewModal').hidden) { closePreview(); return; }
     if (!$('#threadMenu').hidden) { closeThreadMenu(); return; }
     if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lbImg').src = ''; return; }
     if ($('#aside').classList.contains('open')) { toggleAside(false); return; }
@@ -1041,23 +1048,187 @@
   function devIconName(kind) { return kind === 'phone' ? 'phone' : kind === 'tablet' ? 'tablet' : 'laptop'; }
   function mediaUrl(key, opts) { return (!key || !S.client) ? '' : S.client.getSignedUrl(key, opts); }
 
-  function triggerDownload(url, fileName) {
-    if (!url) return;
+  function handleDownloadEvent(ev) {
+    if (!ev || !ev.id) return;
+    if (ev.status === 'done') {
+      S.dlLive.delete(ev.id);
+      if (ev.uri) {
+        S.dlMap[ev.id] = { uri: ev.uri, name: ev.name || '', mime: ev.mime || '', ts: Date.now() };
+        saveJson(DL_KEY, S.dlMap);
+      }
+      renderMain();
+      toast('下载完成：' + (ev.name || '文件'));
+      return;
+    }
+    if (ev.status === 'error') {
+      S.dlLive.delete(ev.id);
+      renderMain();
+      toast('下载失败，请重试');
+      return;
+    }
+    const prev = S.dlLive.get(ev.id);
+    S.dlLive.set(ev.id, ev);
+    if (!prev) renderMain();
+    else patchDownload(ev);
+  }
+  window.__goatDlEvent = handleDownloadEvent;
+  if (window.GoatDesktop && typeof window.GoatDesktop.onDownloadEvent === 'function') {
+    window.GoatDesktop.onDownloadEvent(handleDownloadEvent);
+  }
+
+  function patchDownload(ev) {
+    const row = document.querySelector(`[data-mid="${ev.id}"]`);
+    if (!row) return;
+    const bar = row.querySelector('.dl-prog .bar-fill');
+    const txt = row.querySelector('.dl-prog .up-text');
+    if (bar) bar.style.width = (ev.pct || 0) + '%';
+    if (txt) txt.textContent = ev.total > 0
+      ? `下载中 ${ev.pct}% · ${fmtSize(ev.loaded)} / ${fmtSize(ev.total)}`
+      : `下载中 ${fmtSize(ev.loaded || 0)}…`;
+  }
+
+  async function openWithOtherApp(m) {
+    const saved = S.dlMap[m.id];
+    if (saved && saved.uri) {
+      if (window.GoatNative && typeof window.GoatNative.openDownloaded === 'function') {
+        try { window.GoatNative.openDownloaded(saved.uri, m.fileName || saved.name, m.fileMime || saved.mime); return; } catch {}
+      }
+      if (window.GoatDesktop && typeof window.GoatDesktop.openLocalFile === 'function') {
+        try { await window.GoatDesktop.openLocalFile(saved.uri); return; }
+        catch { delete S.dlMap[m.id]; saveJson(DL_KEY, S.dlMap); }
+      }
+    }
+    await triggerDownload(m, { openAfter: true });
+  }
+
+  async function triggerDownload(m, { openAfter = false } = {}) {
+    if (!m || !m.fileKey) return;
+    const dlUrl = mediaUrl(m.fileKey, { downloadName: m.fileName });
+    const fileName = m.fileName || 'file';
+    const mime = m.fileMime || 'application/octet-stream';
+
     if (window.GoatNative && typeof window.GoatNative.downloadFile === 'function') {
+      handleDownloadEvent({ id: m.id, status: 'downloading', loaded: 0, total: m.fileSize || 0, pct: 0 });
       try {
-        window.GoatNative.downloadFile(url, fileName || 'file');
-        toast('程序内下载中（存至 Download/TransferGOAT）');
+        window.GoatNative.downloadFile(m.id, dlUrl, fileName, mime, !!openAfter);
         return;
       } catch {}
     }
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName || 'file';
-    a.rel = 'noopener';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    toast('已开始下载：' + (fileName || '文件'));
+
+    if (window.GoatDesktop && typeof window.GoatDesktop.downloadFile === 'function') {
+      handleDownloadEvent({ id: m.id, status: 'downloading', loaded: 0, total: m.fileSize || 0, pct: 0 });
+      try {
+        await window.GoatDesktop.downloadFile(m.id, dlUrl, fileName, !!openAfter);
+        return;
+      } catch (err) {
+        handleDownloadEvent({ id: m.id, status: 'error' });
+        return;
+      }
+    }
+
+    // Web browser fallback: stream fetch with live in-card progress bar
+    handleDownloadEvent({ id: m.id, status: 'downloading', loaded: 0, total: m.fileSize || 0, pct: 0 });
+    try {
+      const res = await fetch(dlUrl);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const total = Number(res.headers.get('content-length') || m.fileSize || 0);
+      const reader = res.body?.getReader();
+      const chunks = [];
+      let loaded = 0;
+      if (reader) {
+        let lastTick = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          loaded += value.length;
+          const now = Date.now();
+          if (now - lastTick > 100) {
+            lastTick = now;
+            handleDownloadEvent({ id: m.id, status: 'downloading', loaded, total, pct: total ? Math.min(99, Math.round(loaded / total * 100)) : 0 });
+          }
+        }
+      } else {
+        chunks.push(new Uint8Array(await res.arrayBuffer()));
+      }
+      const blobUrl = URL.createObjectURL(new Blob(chunks, { type: mime }));
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      handleDownloadEvent({ id: m.id, status: 'done', loaded, total, pct: 100, uri: '', name: fileName, mime });
+    } catch {
+      handleDownloadEvent({ id: m.id, status: 'error' });
+    }
+  }
+
+  function closePreview() {
+    $('#previewModal').hidden = true;
+    $('#pvBody').innerHTML = '';
+    $('#pvCopy').hidden = true;
+  }
+  $('#pvClose').onclick = closePreview;
+
+  async function openFilePreview(m) {
+    if (!m || !m.fileKey) return;
+    const isAndroidApp = !!(window.GoatNative && typeof window.GoatNative.downloadFile === 'function');
+    const name = m.fileName || '';
+    const mime = m.fileMime || '';
+    const inlineUrl = mediaUrl(m.fileKey);
+
+    const isPdf = PDF_RE.test(mime) || PDF_RE.test(name);
+    const isTxt = (TXT_RE.test(mime) || TXT_RE.test(name)) && (m.fileSize || 0) <= 2 * 1024 * 1024;
+    const isAud = AUD_RE.test(mime) || AUD_RE.test(name);
+
+    // On Android WebView, PDFs/Office docs can't render inside <iframe>; download with live progress & open system chooser!
+    if ((!isTxt && !isAud) && (isAndroidApp || !isPdf)) {
+      await openWithOtherApp(m);
+      return;
+    }
+
+    $('#pvName').textContent = `${name} (${fmtSize(m.fileSize)})`;
+    $('#pvCopy').hidden = true;
+    $('#pvOpenExt').onclick = () => { closePreview(); openWithOtherApp(m); };
+    $('#pvDownload').onclick = () => triggerDownload(m, { openAfter: false });
+    const body = $('#pvBody');
+    body.innerHTML = `<div style="margin:auto;color:rgba(255,255,255,.7);font-size:13px">加载预览中…</div>`;
+    $('#previewModal').hidden = false;
+
+    if (isPdf) {
+      body.innerHTML = `<iframe class="pv-frame" src="${esc(inlineUrl)}"></iframe>`;
+      return;
+    }
+    if (isAud) {
+      body.innerHTML = `<audio class="pv-audio" src="${esc(inlineUrl)}" controls autoplay></audio>`;
+      return;
+    }
+    if (isTxt) {
+      try {
+        const res = await fetch(inlineUrl);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await res.text();
+        body.innerHTML = `<pre class="pv-text">${esc(text)}</pre>`;
+        $('#pvCopy').hidden = false;
+        $('#pvCopy').onclick = () => copyText(text, '已复制全文');
+      } catch (err) {
+        body.innerHTML = `<div style="margin:auto;color:var(--danger);font-size:13px">预览加载失败：${esc(err.message)}</div>`;
+      }
+    }
+  }
+
+  function dlProgressHtml(m) {
+    const live = S.dlLive.get(m.id);
+    if (!live) return '';
+    const txt = live.total > 0
+      ? `下载中 ${live.pct || 0}% · ${fmtSize(live.loaded || 0)} / ${fmtSize(live.total)}`
+      : `下载中 ${fmtSize(live.loaded || 0)}…`;
+    return `<div class="prog dl-prog">
+      <div class="bar"><div class="bar-fill" style="width:${live.pct || 0}%"></div></div>
+      <div class="up-text">${txt}</div>
+    </div>`;
   }
 
   function renderMessage(m) {
@@ -1094,11 +1265,15 @@
           <div class="mcap">
             <div class="mcap-txt">
               <div class="mname">${esc(m.fileName)}</div>
-              <div class="mmeta"><span>${fmtSize(m.fileSize)}</span><span>${esc(ext)}</span></div>
+              <div class="mmeta"><span>${fmtSize(m.fileSize)}</span>${S.dlMap[m.id] ? '<span class="dl-ok">✓ 已下载</span>' : `<span>${esc(ext)}</span>`}</div>
+              ${dlProgressHtml(m)}
             </div>
-            <button class="fbtn" type="button" data-dl="${m.id}" title="下载原图">
-              <svg class="i sm"><use href="#i-dl"/></svg>
-            </button>
+            <div class="file-acts">
+              ${S.dlMap[m.id] ? `<button class="fbtn ok-btn" type="button" data-open="${m.id}" title="用其他应用打开"><svg class="i sm"><use href="#i-open"/></svg></button>` : ''}
+              <button class="fbtn" type="button" data-dl="${m.id}" title="下载原图">
+                <svg class="i sm"><use href="#i-dl"/></svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>`;
@@ -1115,28 +1290,41 @@
           <div class="mcap">
             <div class="mcap-txt">
               <div class="mname">${esc(m.fileName)}</div>
-              <div class="mmeta"><span>${fmtSize(m.fileSize)}</span><span>${esc(ext)}</span></div>
+              <div class="mmeta"><span>${fmtSize(m.fileSize)}</span>${S.dlMap[m.id] ? '<span class="dl-ok">✓ 已下载</span>' : `<span>${esc(ext)}</span>`}</div>
+              ${dlProgressHtml(m)}
             </div>
-            <button class="fbtn" type="button" data-dl="${m.id}" title="下载视频">
-              <svg class="i sm"><use href="#i-dl"/></svg>
-            </button>
+            <div class="file-acts">
+              ${S.dlMap[m.id] ? `<button class="fbtn ok-btn" type="button" data-open="${m.id}" title="用其他应用打开"><svg class="i sm"><use href="#i-open"/></svg></button>` : ''}
+              <button class="fbtn" type="button" data-dl="${m.id}" title="下载视频">
+                <svg class="i sm"><use href="#i-dl"/></svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>`;
     }
 
     const col = COLOR[ext] || '#7c776e';
+    const isDone = !!S.dlMap[m.id];
+    const isLive = S.dlLive.has(m.id);
+    const subTxt = isLive ? '正在下载…' : isDone ? '<span class="dl-ok">✓ 已下载</span> · 点打开' : '点预览或用其他应用打开';
     return `<div class="${cls}" data-mid="${m.id}">
       ${meta}
-      <div class="file">
+      <div class="file clickable" data-preview="${m.id}">
         <div class="fico" style="--c:${col}">${esc(ext)}</div>
         <div class="fbody">
           <div class="fname">${esc(m.fileName)}</div>
-          <div class="fmeta">${fmtSize(m.fileSize)} · 点击下载</div>
+          <div class="fmeta">${fmtSize(m.fileSize)} · ${subTxt}</div>
+          ${dlProgressHtml(m)}
         </div>
-        <button class="fbtn" type="button" data-dl="${m.id}" title="下载文件">
-          <svg class="i sm"><use href="#i-dl"/></svg>
-        </button>
+        <div class="file-acts">
+          <button class="fbtn${isDone ? ' ok-btn' : ''}" type="button" data-open="${m.id}" title="用其他应用打开">
+            <svg class="i sm"><use href="#i-open"/></svg>
+          </button>
+          <button class="fbtn" type="button" data-dl="${m.id}" title="下载文件">
+            <svg class="i sm"><use href="#i-dl"/></svg>
+          </button>
+        </div>
       </div>
     </div>`;
   }
@@ -1215,10 +1403,24 @@
       btn.onclick = () => { const m = msgMap.get(btn.dataset.copy); if (m) copyText(m.text, '已复制文字'); };
     });
     $('#streamIn').querySelectorAll('[data-dl]').forEach(btn => {
-      btn.onclick = () => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
         const m = msgMap.get(btn.dataset.dl);
-        if (!m) return;
-        triggerDownload(mediaUrl(m.fileKey, { downloadName: m.fileName }), m.fileName);
+        if (m) triggerDownload(m, { openAfter: false });
+      };
+    });
+    $('#streamIn').querySelectorAll('[data-open]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const m = msgMap.get(btn.dataset.open);
+        if (m) openWithOtherApp(m);
+      };
+    });
+    $('#streamIn').querySelectorAll('[data-preview]').forEach(card => {
+      card.onclick = (e) => {
+        if (e.target.closest('button')) return;
+        const m = msgMap.get(card.dataset.preview);
+        if (m) openFilePreview(m);
       };
     });
     $('#streamIn').querySelectorAll('[data-lightbox]').forEach(el => {
@@ -1232,7 +1434,7 @@
         $('#lbDownload').download = m.fileName;
         $('#lbDownload').onclick = (e) => {
           e.preventDefault();
-          triggerDownload(dlUrl, m.fileName);
+          triggerDownload(m, { openAfter: false });
         };
         $('#lightbox').hidden = false;
       };
@@ -1515,7 +1717,7 @@
     dragDepth = Math.max(0, dragDepth - 1);
     if (!dragDepth) $('#drop').classList.remove('on');
   });
-  document.addEventListener('drop', (e) => {
+  document.addEventListener('drop', async (e) => {
     if ($('#app').hidden) return;
     e.preventDefault();
     dragDepth = 0;
@@ -1525,8 +1727,24 @@
       return;
     }
     const uri = (e.dataTransfer?.getData('text/uri-list') || '').split(/\r?\n/).find(l => l && !l.startsWith('#')) || '';
-    const txt = uri || (e.dataTransfer?.getData('text/plain') || '');
-    if (txt.trim()) sendText(txt.trim());
+    const rawPlain = (e.dataTransfer?.getData('text/plain') || '').trim();
+    const candidate = uri || rawPlain;
+    if (/^file:\/\//i.test(candidate)) {
+      if (window.GoatDesktop && typeof window.GoatDesktop.readLocalFileUrl === 'function') {
+        try {
+          const res = await window.GoatDesktop.readLocalFileUrl(candidate);
+          const f = new File([res.data], res.name, { type: res.mime || 'application/octet-stream' });
+          uploadFiles([f]);
+          return;
+        } catch (err) {
+          toast('读取本地文件失败：' + (err.message || '请从资源管理器拖入'));
+          return;
+        }
+      }
+      toast('网页版受浏览器限制无法直接读 file:// 链接，请从文件夹拖入或用桌面端');
+      return;
+    }
+    if (candidate) sendText(candidate);
   });
 
   /* ============================== Navigation & Actions ============================== */
@@ -1760,6 +1978,7 @@
       $('#pairModal').hidden = true;
       $('#installModal').hidden = true;
       $('#lightbox').hidden = true;
+      closePreview();
       closeThreadMenu();
       stopScanner();
       setDrawer(false);
