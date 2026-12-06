@@ -418,6 +418,17 @@ body.select-mode .msg button,body.select-mode .msg a,body.select-mode .msg video
   .action-overlay{align-items:center}
 }
 
+/* ---------------- Desktop Seamless TitleBar (Claude Desktop Style) ---------------- */
+body.desktop-app .topbar,
+body.desktop-app .rail-head{ -webkit-app-region:drag }
+body.desktop-app .topbar button,
+body.desktop-app .topbar input,
+body.desktop-app .rail-head button{ -webkit-app-region:no-drag }
+body.desktop-app .topbar{ padding-top:8px; padding-right:144px; min-height:52px }
+body.desktop-app .rail-head{ padding-top:12px }
+body.desktop-app .aside-head{ padding-top:46px }
+body.desktop-app .lb-top{ padding-right:148px }
+
 /* ---------------- Mobile Layout (Claude Mobile Slide-Out Rounded Drawer) ---------------- */
 @media (max-width:1023px){
   .app{display:block}

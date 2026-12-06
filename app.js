@@ -127,6 +127,7 @@
   }
 
   /* ============================== Theme ============================== */
+  if (window.GoatDesktop) document.body.classList.add('desktop-app');
   function applyTheme(t) {
     const mode = t === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = mode;
@@ -134,6 +135,9 @@
     if (meta) meta.content = mode === 'dark' ? '#131312' : '#efeee8';
     if (window.GoatNative && typeof window.GoatNative.setTheme === 'function') {
       try { window.GoatNative.setTheme(mode); } catch {}
+    }
+    if (window.GoatDesktop && typeof window.GoatDesktop.setTheme === 'function') {
+      try { window.GoatDesktop.setTheme(mode); } catch {}
     }
     try { localStorage.setItem(THEME_KEY, mode); } catch {}
     document.querySelectorAll('#themeSeg .tseg').forEach(b => b.classList.toggle('on', b.dataset.t === mode));
