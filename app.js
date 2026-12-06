@@ -1262,7 +1262,10 @@
 
   async function triggerDownload(m, { openAfter = false } = {}) {
     if (!m || !m.fileKey) return;
-    const dlUrl = mediaUrl(m.fileKey, { downloadName: m.fileName });
+    // Do NOT pass response-content-disposition with .apk/.ipa filename, because Tencent COS
+    // returns 403 DownloadForbidden on default domain when .apk/.ipa appears in query or Content-Type.
+    // All platforms (Android, Desktop, Web) already save using local `fileName`.
+    const dlUrl = mediaUrl(m.fileKey);
     const fileName = m.fileName || 'file';
     const mime = m.fileMime || 'application/octet-stream';
 
@@ -1280,7 +1283,7 @@
         await window.GoatDesktop.downloadFile(m.id, dlUrl, fileName, !!openAfter);
         return;
       } catch (err) {
-        handleDownloadEvent({ id: m.id, status: 'error' });
+        handleDownloadEvent({ id: m.id, status: 'error', error: err.message });
         return;
       }
     }
@@ -1319,8 +1322,8 @@
       a.remove();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
       handleDownloadEvent({ id: m.id, status: 'done', loaded, total, pct: 100, uri: '', name: fileName, mime });
-    } catch {
-      handleDownloadEvent({ id: m.id, status: 'error' });
+    } catch (err) {
+      handleDownloadEvent({ id: m.id, status: 'error', error: err.message });
     }
   }
 
@@ -1843,8 +1846,11 @@
 
         up.stage = file.size > 5 * 1024 * 1024 ? '分片直传' : '上传中';
         const started = performance.now();
+        const uploadMime = (/\.(apk|ipa)$/i.test(file.name || '') || /package-archive/i.test(mime))
+          ? 'application/octet-stream'
+          : mime;
         await S.client.putBlob(fileKey, file, {
-          contentType: mime,
+          contentType: uploadMime,
           onProgress: (loaded, total) => {
             up.pct = Math.min(99, Math.round((loaded / Math.max(1, total)) * 100));
             up.speed = fmtSpeed(loaded, performance.now() - started);
