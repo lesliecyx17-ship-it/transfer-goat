@@ -1222,7 +1222,7 @@
     if (ev.status === 'error') {
       S.dlLive.delete(ev.id);
       renderMain();
-      toast('下载失败，请重试');
+      toast(ev.error ? '下载失败：' + ev.error : '下载失败，请重试');
       return;
     }
     const prev = S.dlLive.get(ev.id);

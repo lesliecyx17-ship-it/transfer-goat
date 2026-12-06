@@ -105,22 +105,25 @@ jobs:
           main_act = Path('/tmp/cap-build/android/app/src/main/java/com/transfergoat/app/MainActivity.java')
           main_act.write_text(r'''package com.transfergoat.app;
 
-          import android.app.DownloadManager;
           import android.content.ClipData;
           import android.content.ContentResolver;
+          import android.content.ContentValues;
           import android.content.Context;
           import android.content.Intent;
           import android.database.Cursor;
           import android.graphics.Color;
           import android.net.Uri;
+          import android.os.Build;
           import android.os.Bundle;
           import android.os.Environment;
+          import android.provider.MediaStore;
           import android.provider.OpenableColumns;
           import android.util.Base64;
           import android.view.Window;
           import android.webkit.JavascriptInterface;
           import android.webkit.MimeTypeMap;
           import android.widget.Toast;
+          import androidx.core.content.FileProvider;
           import androidx.core.content.IntentCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
@@ -129,6 +132,9 @@ jobs:
           import java.io.FileInputStream;
           import java.io.FileOutputStream;
           import java.io.InputStream;
+          import java.io.OutputStream;
+          import java.net.HttpURLConnection;
+          import java.net.URL;
           import java.util.ArrayList;
           import java.util.List;
           import org.json.JSONArray;
@@ -157,6 +163,9 @@ jobs:
               }
 
               private String resolveMime(String fileName, String fallback) {
+                  if (fileName != null && fileName.toLowerCase().endsWith(".apk")) {
+                      return "application/vnd.android.package-archive";
+                  }
                   if (fallback != null && !fallback.trim().isEmpty() && !fallback.equals("application/octet-stream")) {
                       return fallback;
                   }
@@ -174,16 +183,52 @@ jobs:
               private void launchChooser(String contentUri, String fileName, String mime) {
                   runOnUiThread(() -> {
                       try {
+                          String resolved = resolveMime(fileName, mime);
+                          Uri uri = Uri.parse(contentUri);
+                          if ("file".equals(uri.getScheme()) && uri.getPath() != null) {
+                              uri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", new File(uri.getPath()));
+                          }
                           Intent intent = new Intent(Intent.ACTION_VIEW);
-                          intent.setDataAndType(Uri.parse(contentUri), resolveMime(fileName, mime));
+                          intent.setDataAndType(uri, resolved);
                           intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                          Intent chooser = Intent.createChooser(intent, "选择其他应用打开");
-                          chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                          startActivity(chooser);
+                          if ("application/vnd.android.package-archive".equals(resolved)) {
+                              startActivity(intent);
+                          } else {
+                              Intent chooser = Intent.createChooser(intent, "选择其他应用打开");
+                              chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                              startActivity(chooser);
+                          }
                       } catch (Exception e) {
-                          Toast.makeText(MainActivity.this, "没有找到可打开此文件的应用", Toast.LENGTH_SHORT).show();
+                          Toast.makeText(MainActivity.this, "无法打开此文件: " + e.getMessage(), Toast.LENGTH_SHORT).show();
                       }
                   });
+              }
+
+              private void saveToPublicDownloads(File src, String fileName, String mime) {
+                  try {
+                      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                          ContentValues cv = new ContentValues();
+                          cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+                          if (mime != null && !"*/*".equals(mime)) {
+                              cv.put(MediaStore.Downloads.MIME_TYPE, mime);
+                          }
+                          cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TransferGOAT");
+                          Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+                          if (uri != null) {
+                              try (InputStream in = new FileInputStream(src);
+                                   OutputStream out = getContentResolver().openOutputStream(uri)) {
+                                  if (out != null) {
+                                      byte[] buf = new byte[16384];
+                                      int n;
+                                      while ((n = in.read(buf)) != -1) out.write(buf, 0, n);
+                                      out.flush();
+                                  }
+                              }
+                          }
+                      }
+                  } catch (Exception ignored) {
+                      // Best-effort public copy; app-private FileProvider copy always succeeds
+                  }
               }
 
               private String queryFileName(Uri uri) {
@@ -364,77 +409,96 @@ jobs:
 
                   @JavascriptInterface
                   public void downloadFile(final String msgId, final String url, final String fileName, final String mime, final boolean openAfter) {
-                      runOnUiThread(() -> {
+                      new Thread(() -> {
+                          HttpURLConnection conn = null;
+                          File tmpFile = null;
                           try {
                               String safeName = (fileName == null || fileName.trim().isEmpty())
                                   ? "file"
-                                  : fileName.replaceAll("[/:*?<>|]", "_");
-                              DownloadManager.Request req = new DownloadManager.Request(Uri.parse(url));
-                              req.setTitle(safeName);
-                              req.setDescription("传输GOAT 正在下载");
+                                  : fileName.replaceAll("[\\\\/:*?\"<>|]", "_");
                               String resolved = resolveMime(safeName, mime);
-                              if (!"*/*".equals(resolved)) req.setMimeType(resolved);
-                              req.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                              req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "TransferGOAT/" + safeName);
-                              DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
-                              if (dm == null) return;
-                              final long dmId = dm.enqueue(req);
 
-                              new Thread(() -> {
-                                  boolean running = true;
-                                  int ticks = 0;
-                                  while (running && ticks++ < 2400) {
-                                      try { Thread.sleep(200); } catch (InterruptedException ignored) { break; }
-                                      Cursor c = null;
-                                      try {
-                                          c = dm.query(new DownloadManager.Query().setFilterById(dmId));
-                                          if (c != null && c.moveToFirst()) {
-                                              int status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                                              long soFar = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-                                              long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
-                                              int pct = total > 0 ? (int) Math.min(100, (soFar * 100L) / total) : 0;
+                              File dlDir = new File(getFilesDir(), "downloads");
+                              if (!dlDir.exists()) dlDir.mkdirs();
+                              File outFile = new File(dlDir, safeName);
+                              tmpFile = new File(dlDir, safeName + ".part_" + System.currentTimeMillis());
 
-                                              JSONObject obj = new JSONObject();
-                                              obj.put("id", msgId);
-                                              obj.put("loaded", soFar);
-                                              obj.put("total", total);
-                                              obj.put("pct", pct);
+                              conn = (HttpURLConnection) new URL(url).openConnection();
+                              conn.setInstanceFollowRedirects(true);
+                              conn.setConnectTimeout(15000);
+                              conn.setReadTimeout(30000);
+                              conn.connect();
 
-                                              if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                                                  Uri uri = dm.getUriForDownloadedFile(dmId);
-                                                  String uriStr = uri != null ? uri.toString() : "";
-                                                  obj.put("status", "done");
-                                                  obj.put("pct", 100);
-                                                  obj.put("uri", uriStr);
-                                                  obj.put("name", safeName);
-                                                  obj.put("mime", resolved);
-                                                  emitJs("__goatDlEvent", obj.toString());
-                                                  if (openAfter && !uriStr.isEmpty()) {
-                                                      launchChooser(uriStr, safeName, resolved);
-                                                  }
-                                                  running = false;
-                                              } else if (status == DownloadManager.STATUS_FAILED) {
-                                                  obj.put("status", "error");
-                                                  emitJs("__goatDlEvent", obj.toString());
-                                                  running = false;
-                                              } else {
-                                                  obj.put("status", "downloading");
-                                                  emitJs("__goatDlEvent", obj.toString());
-                                              }
-                                          } else {
-                                              running = false;
-                                          }
-                                      } catch (Exception ignored) {
-                                          running = false;
-                                      } finally {
-                                          if (c != null) c.close();
+                              int code = conn.getResponseCode();
+                              if (code < 200 || code >= 300) {
+                                  throw new Exception("HTTP " + code);
+                              }
+
+                              long total = conn.getContentLengthLong();
+                              long loaded = 0;
+                              long lastEmit = 0;
+
+                              try (InputStream in = conn.getInputStream();
+                                   FileOutputStream out = new FileOutputStream(tmpFile)) {
+                                  byte[] buf = new byte[16384];
+                                  int n;
+                                  while ((n = in.read(buf)) != -1) {
+                                      out.write(buf, 0, n);
+                                      loaded += n;
+                                      long now = System.currentTimeMillis();
+                                      if (now - lastEmit >= 120) {
+                                          lastEmit = now;
+                                          int pct = total > 0 ? (int) Math.min(99, (loaded * 100L) / total) : 0;
+                                          JSONObject ev = new JSONObject();
+                                          ev.put("id", msgId);
+                                          ev.put("status", "downloading");
+                                          ev.put("loaded", loaded);
+                                          ev.put("total", total);
+                                          ev.put("pct", pct);
+                                          emitJs("__goatDlEvent", ev.toString());
                                       }
                                   }
-                              }).start();
+                                  out.flush();
+                              }
+
+                              if (outFile.exists()) outFile.delete();
+                              if (!tmpFile.renameTo(outFile)) {
+                                  outFile = tmpFile;
+                              }
+                              tmpFile = null;
+
+                              saveToPublicDownloads(outFile, safeName, resolved);
+
+                              Uri fpUri = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", outFile);
+                              String uriStr = fpUri.toString();
+
+                              JSONObject done = new JSONObject();
+                              done.put("id", msgId);
+                              done.put("status", "done");
+                              done.put("loaded", loaded);
+                              done.put("total", total > 0 ? total : loaded);
+                              done.put("pct", 100);
+                              done.put("uri", uriStr);
+                              done.put("name", safeName);
+                              done.put("mime", resolved);
+                              emitJs("__goatDlEvent", done.toString());
+
+                              if (openAfter) {
+                                  launchChooser(uriStr, safeName, resolved);
+                              }
                           } catch (Exception e) {
-                              Toast.makeText(MainActivity.this, "下载失败: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                              if (tmpFile != null && tmpFile.exists()) tmpFile.delete();
+                              try {
+                                  JSONObject err = new JSONObject();
+                                  err.put("id", msgId);
+                                  err.put("status", "error");
+                                  err.put("error", e.getMessage() != null ? e.getMessage() : "network");
+                                  emitJs("__goatDlEvent", err.toString());
+                              } catch (Exception ignored) {}
+                          } finally {
+                              if (conn != null) conn.disconnect();
                           }
-                      });
+                      }).start();
                   }
               }
 
@@ -457,12 +521,28 @@ jobs:
           }
           ''', encoding='utf-8')
 
-          # Add CAMERA permission and System Share Sheet intent-filters (ACTION_SEND / ACTION_SEND_MULTIPLE)
+          # Ensure FileProvider exposes app-private downloads/ so APK install & Open-With work on all Android ROMs
+          fp_xml = res / 'xml' / 'file_paths.xml'
+          fp_xml.parent.mkdir(parents=True, exist_ok=True)
+          fp_xml.write_text('''<?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+              <external-path name="my_images" path="." />
+              <cache-path name="my_cache_images" path="." />
+              <files-path name="shared_downloads" path="downloads/" />
+          </paths>
+          ''', encoding='utf-8')
+
+          # Add CAMERA + REQUEST_INSTALL_PACKAGES permissions and System Share Sheet intent-filters
           manifest = Path('/tmp/cap-build/android/app/src/main/AndroidManifest.xml')
           mtxt = manifest.read_text(encoding='utf-8')
-          cam_perm = '    <uses-permission android:name="android.permission.CAMERA" />'
+          extra_perms = (
+              '    <uses-permission android:name="android.permission.CAMERA" />\n'
+              '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />'
+          )
           if 'android.permission.CAMERA' not in mtxt:
-              mtxt = mtxt.replace('<application', cam_perm + '\n\n    <application', 1)
+              mtxt = mtxt.replace('<application', extra_perms + '\n\n    <application', 1)
+          elif 'android.permission.REQUEST_INSTALL_PACKAGES' not in mtxt:
+              mtxt = mtxt.replace('<application', '    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />\n\n    <application', 1)
           share_filters = (
               '\n            <intent-filter>\n'
               '                <action android:name="android.intent.action.SEND" />\n'
