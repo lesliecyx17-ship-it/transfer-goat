@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'transfer-goat-cloud-v19';
+const CACHE_NAME = 'transfer-goat-cloud-v20';
 const SHELL_ASSETS = [
   './',
   './index.html',

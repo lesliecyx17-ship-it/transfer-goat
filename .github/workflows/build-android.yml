@@ -37,7 +37,7 @@ jobs:
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.transfergoat.app",
-            "appName": "传输GOAT",
+            "appName": "Arc",
             "webDir": "www",
             "server": {
               "androidScheme": "https"
@@ -622,11 +622,11 @@ jobs:
         run: |
           VER="1.0.${GITHUB_RUN_NUMBER}"
           if gh release view android-latest >/dev/null 2>&1; then
-            gh release edit android-latest --title "传输GOAT Android 安装包 (v${VER})" \
+            gh release edit android-latest --title "Arc Android 安装包 (v${VER})" \
               --notes "当前版本：v${VER}（versionCode=${GITHUB_RUN_NUMBER}）。内置离线前端壳 + 二维码扫码，直连重庆腾讯云 COS（0 代理额度）。请确保 COS 跨域 CORS 的 Origin 包含 https://localhost 。"
             gh release upload android-latest TransferGOAT-android.apk --clobber
           else
             gh release create android-latest TransferGOAT-android.apk \
-              --title "传输GOAT Android 安装包 (v${VER})" \
+              --title "Arc Android 安装包 (v${VER})" \
               --notes "当前版本：v${VER}（versionCode=${GITHUB_RUN_NUMBER}）。内置离线前端壳 + 二维码扫码，直连重庆腾讯云 COS（0 代理额度）。请确保 COS 跨域 CORS 的 Origin 包含 https://localhost 。"
           fi

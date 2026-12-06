@@ -1,6 +1,6 @@
 {
-  "name": "传输GOAT · 云直连",
-  "short_name": "传输GOAT",
+  "name": "Arc",
+  "short_name": "Arc",
   "description": "多设备多聊天入口文件互传 App（腾讯云 COS 直连，0 代理额度）",
   "start_url": "./",
   "scope": "./",

@@ -128,6 +128,15 @@
 
   /* ============================== Theme ============================== */
   if (window.GoatDesktop) document.body.classList.add('desktop-app');
+  {
+    const splash = $('#arcSplash');
+    if (splash) {
+      setTimeout(() => {
+        splash.classList.add('leave');
+        setTimeout(() => splash.remove(), 440);
+      }, 780);
+    }
+  }
   function applyTheme(t) {
     const mode = t === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = mode;

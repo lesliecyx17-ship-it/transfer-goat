@@ -7,14 +7,36 @@
 <meta name="theme-color" id="metaTheme" content="#f3f2ec">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="传输GOAT">
-<title>传输GOAT</title>
+<meta name="apple-mobile-web-app-title" content="Arc">
+<title>Arc</title>
+<script>try{if(localStorage.getItem('goat_cloud_theme_v1')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
 <link rel="stylesheet" href="./app.css">
 </head>
 <body>
+
+<!-- ================= Arc 开屏联动转场 ================= -->
+<div class="arc-splash" id="arcSplash" aria-hidden="true">
+  <div class="arc-splash-stage">
+    <svg class="arc-splash-svg" viewBox="0 0 160 120">
+      <defs>
+        <linearGradient id="spArcGrad" x1="0" y1="0.5" x2="1" y2="0.5">
+          <stop offset="0%" stop-color="#d46c4b"/>
+          <stop offset="50%" stop-color="#e88967"/>
+          <stop offset="100%" stop-color="#d97757"/>
+        </linearGradient>
+      </defs>
+      <circle class="sp-ripple" cx="122" cy="84" r="10"/>
+      <path class="sp-arc-glow" d="M38 62 Q80 8 122 62"/>
+      <path class="sp-arc" d="M38 62 Q80 8 122 62"/>
+      <circle class="sp-dot sp-dot-l" cx="38" cy="84" r="10"/>
+      <circle class="sp-dot sp-dot-r" cx="122" cy="84" r="10"/>
+    </svg>
+    <div class="arc-splash-word serif">Arc</div>
+  </div>
+</div>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.5 9h15M4.5 15h9.5"/></symbol>
@@ -74,7 +96,7 @@
           </g>
         </svg>
       </div>
-      <h1 class="serif">传输GOAT</h1>
+      <h1 class="serif">Arc</h1>
       <p>多设备多对话文件互传 · 腾讯云 COS 直连 · 0 代理额度</p>
     </div>
 
@@ -161,7 +183,7 @@
   <!-- 左侧：移动端右滑圆角抽屉 / 桌面端常驻侧栏 -->
   <aside class="rail" id="rail">
     <div class="rail-head">
-      <div class="brand-word serif">传输GOAT</div>
+      <div class="brand-word serif">Arc</div>
       <button class="circle-btn sm" id="btnSync" title="立即同步"><svg class="i sm"><use href="#i-sync"/></svg></button>
     </div>
 
