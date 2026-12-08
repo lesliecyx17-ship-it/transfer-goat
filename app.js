@@ -212,7 +212,10 @@
 
   $('#btnMenu').onclick = () => setDrawer(true);
   $('#btnMobileBack').onclick = () => goNewHome();
-  $('#pdAvatarBtn').onclick = () => setMobileTab('space');
+  $('#pdAvatarBtn').onclick = () => {
+    if (window.matchMedia('(max-width:1023px)').matches) setMobileTab('space');
+    else toggleAside(true);
+  };
   $('#drawerMask').onclick = () => setDrawer(false);
   $('#btnSettings').onclick = () => { setDrawer(false); toggleAside(true); };
   $('#btnTopInfo').onclick = () => toggleAside(true);

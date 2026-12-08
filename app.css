@@ -79,7 +79,7 @@ a{color:inherit;text-decoration:none}
 .drawer-mask{display:none}
 
 /* Left Rail (Desktop permanent / Mobile swipe-out rounded drawer) */
-.rail{background:var(--drawer);display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);position:relative}
+.rail{background:var(--pd-canvas);display:flex;flex-direction:column;min-height:0;border-right:var(--pd-hairline-w) solid var(--pd-hairline-soft);position:relative}
 .rail-head{display:flex;align-items:center;justify-content:space-between;padding:calc(18px + env(safe-area-inset-top)) 18px 10px}
 .brand-word{font-size:24px;font-weight:600;letter-spacing:-.01em;color:var(--txt)}
 
@@ -101,8 +101,8 @@ a{color:inherit;text-decoration:none}
 .list{flex:1;overflow-y:auto;padding:2px 12px 92px;overscroll-behavior:contain}
 .item{position:relative;display:flex;align-items:center;gap:8px;width:100%;text-align:left;
   padding:11px 12px;border-radius:12px;transition:background .12s;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-.item:hover{background:var(--surface-2)}
-.item.on{background:var(--surface);box-shadow:var(--shadow-sm)}
+.item:hover{background:var(--pd-well)}
+.item.on{background:var(--pd-surface);border:var(--pd-hairline-w) solid var(--pd-hairline);box-shadow:var(--pd-shadow-card)}
 .item-more{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:var(--txt-3);flex:none;opacity:0;transition:.12s}
 .item:hover .item-more,.item.on .item-more{opacity:1}
 .item-more:hover{background:var(--surface-2);color:var(--txt)}
@@ -161,16 +161,16 @@ body.ghost-mode .composer-pill{border-style:dashed;border-width:1.5px;border-col
 .ghost-hero-ico svg{width:46px;height:46px}
 .hero-ghost-desc{margin:-4px 0 0;font-size:13.5px;color:var(--txt-2);line-height:1.68;max-width:300px}
 
-.canvas-sheet{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--sheet);
-  border-radius:26px;border:1px solid var(--line);box-shadow:var(--shadow-sm);overflow:hidden;position:relative}
+.canvas-sheet{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--pd-canvas);
+  border-radius:0;border:0;box-shadow:none;overflow:hidden;position:relative}
 
-/* Hero Home Screen (Claude style greeting + status pill) */
-.hero{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px 24px 56px;text-align:center}
-.hero-emblem{width:54px;height:54px}
-.hero-greet{margin:0;font-size:28px;font-weight:500;letter-spacing:.01em;color:var(--txt);line-height:1.35}
-.status-pill{display:inline-flex;align-items:center;gap:8px;padding:7px 15px;border-radius:999px;
-  background:var(--surface-2);color:var(--txt-2);font-size:12.5px;font-weight:500;border:1px solid var(--line);transition:.15s}
-.status-pill:hover{border-color:var(--line-strong);color:var(--txt)}
+/* Hero Home Screen (Porcelain Deck style across Desktop & Mobile) */
+.hero{flex:1;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:18px;padding:24px 28px 36px;max-width:600px;width:100%;margin:0 auto;text-align:left}
+.hero-emblem{display:none}
+.hero-greet{margin:0;font-size:var(--pd-display-size);font-weight:var(--pd-display-weight);letter-spacing:var(--pd-display-track);color:var(--pd-ink);line-height:var(--pd-display-lh)}
+.status-pill{display:inline-flex;align-items:center;gap:8px;padding:6px 13px;border-radius:999px;
+  background:var(--pd-surface);color:var(--pd-secondary);font-size:12.5px;font-weight:500;border:var(--pd-hairline-w) solid var(--pd-hairline);transition:.15s}
+.status-pill:hover{border-color:var(--pd-pill-outline);color:var(--pd-ink)}
 
 /* Message Stream */
 .stream{flex:1;overflow-y:auto;padding:20px 22px 8px;overscroll-behavior:contain}
@@ -206,17 +206,17 @@ body.select-mode .msg button,body.select-mode .msg a,body.select-mode .msg video
 
 .bubble-wrap{display:flex;align-items:flex-end;gap:6px}
 .mine .bubble-wrap{flex-direction:row-reverse}
-.bubble{padding:11px 15px;border-radius:18px;font-size:14.5px;line-height:1.62;
-  background:var(--bubble-other);border:1px solid var(--line);word-break:break-word;white-space:pre-wrap;box-shadow:var(--shadow-sm)}
+.bubble{padding:13px 16px;border-radius:var(--pd-r-bubble);font-size:var(--pd-body-size);line-height:var(--pd-body-lh);
+  background:var(--pd-bubble);color:var(--pd-text);border:0;word-break:break-word;white-space:pre-wrap;box-shadow:none}
 .bubble a{color:var(--brand);text-decoration:underline;text-underline-offset:2px}
-.mine .bubble{background:var(--bubble-me);border-color:transparent;border-bottom-right-radius:6px;box-shadow:none}
-.theirs .bubble{border-bottom-left-radius:6px}
+.mine .bubble{background:var(--pd-surface);color:var(--pd-ink);border:var(--pd-hairline-w) solid var(--pd-hairline);border-bottom-right-radius:8px;box-shadow:var(--pd-shadow-card)}
+.theirs .bubble{border-bottom-left-radius:8px}
 .copy-btn{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;color:var(--txt-3);opacity:0;transition:.15s;flex:none}
 .msg:hover .copy-btn,.copy-btn:focus{opacity:1}
 .copy-btn:hover{background:var(--surface-2);color:var(--txt)}
 
-.file{display:flex;align-items:center;gap:11px;min-width:264px;max-width:420px;padding:11px 13px;
-  border-radius:18px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
+.file{display:flex;align-items:center;gap:11px;min-width:264px;max-width:420px;padding:12px 14px;
+  border-radius:var(--pd-r-bubble);background:var(--pd-surface);border:var(--pd-hairline-w) solid var(--pd-hairline);box-shadow:var(--pd-shadow-card)}
 .fico{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;flex:none;
   font-size:10px;font-weight:700;background:color-mix(in srgb,var(--c) 14%,transparent);
   color:var(--c);border:1px solid color-mix(in srgb,var(--c) 26%,transparent)}
@@ -395,9 +395,87 @@ body.desktop-app .rail-head{ padding-top:12px }
 body.desktop-app .aside-head{ padding-top:46px }
 body.desktop-app .lb-top{ padding-right:148px }
 
-/* ---------------- Porcelain Deck Desktop Defaults (Mobile-only elements hidden) ---------------- */
-.pd-avatar,.mobile-back-btn,.pd-hero-date,.pd-assistant-bubble,.pd-deck-wrap,.pd-tab-view,.pd-tab-capsule{display:none}
-.pd-hero-top{display:flex;flex-direction:column;align-items:center;gap:14px}
+/* ---------------- Porcelain Deck Shared Components (Desktop & Mobile) ---------------- */
+.mobile-back-btn,.pd-tab-view,.pd-tab-capsule{display:none}
+.pd-hero-top{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.pd-hero-date{display:block;font-size:var(--pd-meta-size);line-height:var(--pd-meta-lh);color:var(--pd-secondary);font-weight:400}
+
+.pd-avatar{
+  display:grid;place-items:center;
+  width:42px;height:42px;border-radius:50%;
+  background:var(--pd-surface);
+  border:var(--pd-hairline-w) solid var(--pd-hairline);
+  box-shadow:var(--pd-shadow-card);
+  flex:none;transition:transform .12s;
+}
+.pd-avatar:active{transform:scale(.95)}
+.pd-avatar svg{width:42px;height:42px;display:block}
+body.in-thread .pd-avatar{display:none}
+
+.pd-assistant-bubble{
+  display:flex;flex-direction:column;align-items:flex-start;gap:10px;
+  max-width:calc(100% - 24px);
+  padding:16px 18px;
+  border-radius:var(--pd-r-bubble);
+  background:var(--pd-bubble);
+  color:var(--pd-text);
+  font-size:var(--pd-bubble-size);
+  line-height:var(--pd-bubble-lh);
+  border:0;box-shadow:none;
+}
+.pd-assistant-bubble .status-pill{
+  background:var(--pd-surface);
+  border:var(--pd-hairline-w) solid var(--pd-hairline);
+  color:var(--pd-secondary);
+  padding:5px 12px;font-size:12.5px;
+}
+
+.pd-deck-wrap{display:block;position:relative;margin-top:2px;padding-bottom:18px}
+.pd-deck-ghost{
+  position:absolute;left:0;right:0;top:0;bottom:18px;
+  border-radius:var(--pd-r-card);
+  background:var(--pd-surface);
+  border:var(--pd-hairline-w) solid var(--pd-hairline);
+  pointer-events:none;
+}
+.pd-deck-ghost.g1{left:var(--pd-deck-inset);right:var(--pd-deck-inset);transform:translateY(var(--pd-deck-offset));z-index:1}
+.pd-deck-ghost.g2{left:calc(var(--pd-deck-inset) * 2);right:calc(var(--pd-deck-inset) * 2);transform:translateY(calc(var(--pd-deck-offset) * 2));z-index:0}
+.pd-deck-card{
+  position:relative;z-index:2;
+  background:var(--pd-surface);
+  border:var(--pd-hairline-w) solid var(--pd-hairline);
+  border-radius:var(--pd-r-card);
+  padding:var(--pd-card-pad);
+  box-shadow:var(--pd-shadow-card);
+}
+.pd-deck-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pd-chip-row{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.pd-chip{width:20px;height:20px;border-radius:var(--pd-r-chip);display:grid;place-items:center;flex:none}
+.pd-chip.butter{background:var(--pd-chip-butter);color:var(--pd-chip-butter-ink)}
+.pd-chip.sage{background:var(--pd-chip-sage);color:var(--pd-chip-sage-ink)}
+.pd-chip.mist{background:var(--pd-chip-mist);color:var(--pd-chip-mist-ink)}
+.pd-deck-source{font-size:var(--pd-body-size);color:var(--pd-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pd-deck-counter{font-size:var(--pd-body-size);color:var(--pd-tertiary);font-variant-numeric:tabular-nums;flex:none}
+.pd-deck-q{
+  margin:12px 0 0;
+  font-size:var(--pd-question-size);font-weight:var(--pd-question-weight);
+  line-height:var(--pd-question-lh);letter-spacing:var(--pd-question-track);color:var(--pd-ink);
+}
+.pd-deck-r{
+  margin:6px 0 0;font-size:var(--pd-rationale-size);line-height:var(--pd-rationale-lh);color:var(--pd-secondary);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.pd-pill-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.pd-pill{
+  height:var(--pd-pill-h);border-radius:var(--pd-r-pill);
+  font-size:var(--pd-pill-size);font-weight:var(--pd-pill-weight);
+  display:inline-flex;align-items:center;justify-content:center;
+  transition:transform .12s,opacity .15s;
+}
+.pd-pill:active{transform:scale(.98)}
+.pd-pill.outlined{background:var(--pd-surface);color:var(--pd-ink);border:var(--pd-hairline-w) solid var(--pd-pill-outline)}
+.pd-pill.solid{background:var(--pd-ink);color:var(--pd-ink-fg)}
+.pd-pill.solid:hover{opacity:.88}
 
 /* ---------------- Mobile Layout (Porcelain Deck iOS Style) ---------------- */
 @media (max-width:1023px){
