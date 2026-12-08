@@ -311,6 +311,8 @@ body.select-mode .msg button,body.select-mode .msg a,body.select-mode .msg video
 .kv{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:4.5px 0}
 .kv .k{color:var(--txt-3);flex:none}
 .kv .v{color:var(--txt-2);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.dl-dir-box{padding:9px 11px;border-radius:12px;background:var(--pd-surface);border:var(--pd-hairline-w) solid var(--pd-hairline);color:var(--pd-text);line-height:1.45;margin-bottom:8px}
+.dl-dir-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .acts-col{display:flex;flex-direction:column;gap:9px}
 
 /* ---------------- Modals & Lightbox ---------------- */

@@ -224,6 +224,27 @@
   $('#asideMask').onclick = () => toggleAside(false);
   $('#btnSpSwitch').onclick = () => showSetup('');
   $('#btnSpPair').onclick = () => openPairModal();
+  if (window.GoatDesktop && typeof window.GoatDesktop.getDownloadDir === 'function') {
+    $('#desktopDlSec').hidden = false;
+    const refreshDlDir = async () => {
+      try { $('#desktopDlPath').textContent = await window.GoatDesktop.getDownloadDir(); } catch {}
+    };
+    refreshDlDir();
+    $('#btnPickDlDir').onclick = async () => {
+      try {
+        const next = await window.GoatDesktop.pickDownloadDir();
+        if (next) {
+          $('#desktopDlPath').textContent = next;
+          toast('下载目录已更新');
+        }
+      } catch (err) {
+        toast('设置失败：' + (err.message || err));
+      }
+    };
+    $('#btnOpenDlDir').onclick = () => {
+      try { window.GoatDesktop.openDownloadDir(); } catch {}
+    };
+  }
   document.querySelectorAll('#mobileTabCapsule .pd-tab-item').forEach(btn => {
     btn.onclick = () => setMobileTab(btn.dataset.mtab);
   });
