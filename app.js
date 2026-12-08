@@ -48,7 +48,9 @@
     ghostMsgs: new Map(),
     ghostEtagMap: new Map(),
     selectMode: false,
-    selectedIds: new Set()
+    selectedIds: new Set(),
+    mobileTab: 'home',
+    deckIndex: 0
   };
   const GHOST_TTL = 15 * 60 * 1000; // 15 minutes auto-purge
 
@@ -141,7 +143,7 @@
     const mode = t === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = mode;
     const meta = $('#metaTheme');
-    if (meta) meta.content = mode === 'dark' ? '#131312' : '#efeee8';
+    if (meta) meta.content = mode === 'dark' ? '#161513' : '#F7F5F0';
     if (window.GoatNative && typeof window.GoatNative.setTheme === 'function') {
       try { window.GoatNative.setTheme(mode); } catch {}
     }
@@ -149,10 +151,10 @@
       try { window.GoatDesktop.setTheme(mode); } catch {}
     }
     try { localStorage.setItem(THEME_KEY, mode); } catch {}
-    document.querySelectorAll('#themeSeg .tseg').forEach(b => b.classList.toggle('on', b.dataset.t === mode));
+    document.querySelectorAll('#themeSeg .tseg, #spThemeSeg .tseg').forEach(b => b.classList.toggle('on', b.dataset.t === mode));
   }
   applyTheme(localStorage.getItem(THEME_KEY) || 'light');
-  document.querySelectorAll('#themeSeg .tseg').forEach(b => b.onclick = () => applyTheme(b.dataset.t));
+  document.querySelectorAll('#themeSeg .tseg, #spThemeSeg .tseg').forEach(b => b.onclick = () => applyTheme(b.dataset.t));
 
   /* ============================== Greeting ============================== */
   function greetingText() {
@@ -209,12 +211,20 @@
   }
 
   $('#btnMenu').onclick = () => setDrawer(true);
+  $('#btnMobileBack').onclick = () => goNewHome();
+  $('#pdAvatarBtn').onclick = () => setMobileTab('space');
   $('#drawerMask').onclick = () => setDrawer(false);
   $('#btnSettings').onclick = () => { setDrawer(false); toggleAside(true); };
   $('#btnTopInfo').onclick = () => toggleAside(true);
   $('#btnHeroStatus').onclick = () => toggleAside(true);
   $('#btnCloseAside').onclick = () => toggleAside(false);
   $('#asideMask').onclick = () => toggleAside(false);
+  $('#btnSpSwitch').onclick = () => showSetup('');
+  $('#btnSpPair').onclick = () => openPairModal();
+  document.querySelectorAll('#mobileTabCapsule .pd-tab-item').forEach(btn => {
+    btn.onclick = () => setMobileTab(btn.dataset.mtab);
+  });
+  $('#recSearchIn').oninput = () => renderMobileRecords();
 
   // Touch edge-swipe gesture (Claude Mobile feel!)
   {
@@ -999,6 +1009,10 @@
     }
     const wasHome = !S.activeId;
     S.activeId = tid;
+    S.mobileTab = 'home';
+    document.body.classList.remove('mtab-records', 'mtab-space');
+    document.body.classList.add('mtab-home');
+    document.querySelectorAll('#mobileTabCapsule .pd-tab-item').forEach(b => b.classList.toggle('on', b.dataset.mtab === 'home'));
     S.readMap[tid] = Math.max(S.readMap[tid] || 0, meta.updatedAt || Date.now());
     saveJson(READ_KEY, S.readMap);
     setDrawer(false);
@@ -1019,10 +1033,171 @@
       document.body.classList.remove('ghost-mode');
     }
     S.activeId = null;
+    S.mobileTab = 'home';
+    document.body.classList.remove('mtab-records', 'mtab-space');
+    document.body.classList.add('mtab-home');
+    document.querySelectorAll('#mobileTabCapsule .pd-tab-item').forEach(b => b.classList.toggle('on', b.dataset.mtab === 'home'));
     setDrawer(false);
     renderRail();
     renderMain();
     setTimeout(() => $('#ta').focus(), 100);
+  }
+
+  function setMobileTab(tab) {
+    S.mobileTab = tab || 'home';
+    if (S.mobileTab !== 'home' && S.activeId) S.activeId = null;
+    document.body.classList.toggle('mtab-home', S.mobileTab === 'home');
+    document.body.classList.toggle('mtab-records', S.mobileTab === 'records');
+    document.body.classList.toggle('mtab-space', S.mobileTab === 'space');
+    document.querySelectorAll('#mobileTabCapsule .pd-tab-item').forEach(b => {
+      b.classList.toggle('on', b.dataset.mtab === S.mobileTab);
+    });
+    renderMain();
+    if (S.mobileTab === 'records') renderMobileRecords();
+    if (S.mobileTab === 'space') renderMobileSpace();
+  }
+
+  function renderMobileDeck() {
+    const d = new Date();
+    const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    $('#heroDate').textContent = `${d.getMonth() + 1}月${d.getDate()}日 · ${days[d.getDay()]}`;
+
+    const devs = S.devices.length ? S.devices : (S.device ? [S.device] : []);
+    const onlineCnt = devs.filter(x => Date.now() - (x.lastSeen || 0) < 180000).length;
+    if (S.ghostMode) {
+      $('#heroBubbleCopy').textContent = '无痕传输已开启，消息和文件不会写入历史记录，15 分钟后或手动点击销毁按钮即从云端彻底清除。';
+    } else if (S.cfg && S.cfg.mode === 'demo') {
+      $('#heroBubbleCopy').textContent = '当前处于本地演示空间，你可以体验全部卡片与跨端传输界面，随时接入腾讯云 COS。';
+    } else {
+      $('#heroBubbleCopy').textContent = `重庆 COS 直连已就绪，当前 ${Math.max(1, onlineCnt)} 台设备在线。下方待续对话可直接打开或切换。`;
+    }
+
+    const deckWrap = $('#heroDeck');
+    if (S.ghostMode) { deckWrap.hidden = true; return; }
+    deckWrap.hidden = false;
+
+    const candidates = sortedThreads().filter(t => !t.archived).slice(0, 5);
+    const chip = $('#deckChip');
+    const g1 = $('#deckGhost1');
+    const g2 = $('#deckGhost2');
+
+    if (!candidates.length) {
+      g1.hidden = true;
+      g2.hidden = true;
+      chip.className = 'pd-chip sage';
+      chip.innerHTML = '<svg class="i xs"><use href="#i-check"/></svg>';
+      $('#deckSource').textContent = '一切就绪';
+      $('#deckCounter').textContent = '0 of 0';
+      $('#deckQuestion').textContent = 'All clear for today.';
+      $('#deckRationale').textContent = '当前没有待继续的对话。在下方输入文字，或点击 + 选取图片与文件开始传输。';
+      $('#btnDeckSkip').textContent = '看全部记录';
+      $('#btnDeckOpen').textContent = '选择文件';
+      $('#btnDeckSkip').onclick = () => setMobileTab('records');
+      $('#btnDeckOpen').onclick = () => $('#filePicker').click();
+      return;
+    }
+
+    if (S.deckIndex >= candidates.length) S.deckIndex = 0;
+    const cur = candidates[S.deckIndex];
+    const msgs = threadMessages(cur.id);
+    const hasFiles = msgs.some(m => m.type !== 'text') || cur.hasFiles;
+
+    g1.hidden = candidates.length < 2;
+    g2.hidden = candidates.length < 3;
+
+    chip.className = `pd-chip ${cur.pinned ? 'sage' : hasFiles ? 'butter' : 'mist'}`;
+    chip.innerHTML = `<svg class="i xs"><use href="#i-${cur.pinned ? 'pin' : hasFiles ? 'folder' : 'chat'}"/></svg>`;
+    $('#deckSource').textContent = cur.pinned ? '置顶对话' : hasFiles ? '含文件传输' : '最近对话';
+    $('#deckCounter').textContent = `${S.deckIndex + 1} of ${candidates.length}`;
+    $('#deckQuestion').textContent = cur.title || '新对话';
+    const previewTxt = cur.preview ? `${cur.preview}（${cur.msgCount || msgs.length || 0} 条 · ${fmtRailTime(cur.updatedAt)}）` : '点击打开继续在此对话中传文件或文字。';
+    $('#deckRationale').textContent = previewTxt;
+
+    $('#btnDeckSkip').textContent = candidates.length > 1 ? '下一个' : '全部记录';
+    $('#btnDeckOpen').textContent = '打开对话';
+    $('#btnDeckSkip').onclick = () => {
+      if (candidates.length > 1) {
+        S.deckIndex = (S.deckIndex + 1) % candidates.length;
+        renderMobileDeck();
+      } else {
+        setMobileTab('records');
+      }
+    };
+    $('#btnDeckOpen').onclick = () => openThread(cur.id);
+  }
+
+  function renderMobileRecords() {
+    const q = ($('#recSearchIn').value || '').trim().toLowerCase();
+    const list = sortedThreads().filter(t => {
+      if (!q) return true;
+      return (t.title || '').toLowerCase().includes(q) || (t.preview || '').toLowerCase().includes(q);
+    });
+    const unreadCnt = list.filter(isUnread).length;
+    $('#recCountTxt').textContent = `${list.length} 条对话`;
+    $('#recUnreadDot').hidden = unreadCnt === 0;
+
+    const card = $('#recListCard');
+    if (!list.length) {
+      card.innerHTML = `<div class="pd-empty-card"><h3>All clear for today.</h3><p>${q ? '没有匹配的对话或文件名' : '还没有历史对话，回到「传输」页即可开始'}</p></div>`;
+      return;
+    }
+
+    card.innerHTML = list.map(t => {
+      const tags = [];
+      if (t.pinned) tags.push('<span class="pd-tag sage">置顶</span>');
+      if (t.hasFiles) tags.push('<span class="pd-tag butter">含文件</span>');
+      if (t.archived) tags.push('<span class="pd-tag mist">已归档</span>');
+      if (isUnread(t)) tags.push('<span class="pd-tag butter">有新内容</span>');
+      return `<button class="pd-row" type="button" data-mtid="${esc(t.id)}">
+        <div class="pd-row-ico"><svg class="i xs"><use href="#i-${t.hasFiles ? 'folder' : 'chat'}"/></svg></div>
+        <div class="pd-row-body">
+          <div class="pd-row-top">
+            <span class="pd-row-title">${esc(t.title || '新对话')}</span>
+            <span class="pd-row-time">${fmtRailTime(t.updatedAt)}</span>
+          </div>
+          <div class="pd-row-sub">${esc(t.preview || '空对话')}</div>
+          ${tags.length ? `<div class="pd-tags">${tags.join('')}</div>` : ''}
+        </div>
+      </button>`;
+    }).join('');
+
+    card.querySelectorAll('[data-mtid]').forEach(el => {
+      el.onclick = () => openThread(el.dataset.mtid);
+    });
+  }
+
+  function renderMobileSpace() {
+    if (!S.cfg) return;
+    const totalBytes = S.fileObjects.reduce((n, f) => n + (f.size || 0), 0);
+    const gb = totalBytes / 1e9;
+    const formatted = fmtSize(totalBytes);
+    const parts = formatted.split(' ');
+    $('#spUsedNum').innerHTML = `${esc(parts[0] || '0')}<span class="pd-fig-unit">${esc(parts[1] || 'B')}</span>`;
+    $('#spFilesNum').textContent = String(S.fileObjects.length);
+    $('#spCostTxt').textContent = S.cfg.mode === 'demo' ? '本地免费' : `≈ ¥${(gb * 0.10).toFixed(2)}/月`;
+
+    const pct = Math.min(100, Math.round((gb / 50) * 100));
+    const circ = 226.2;
+    $('#spRingFill').setAttribute('stroke-dashoffset', String(circ - (circ * pct) / 100));
+    $('#spRingPct').textContent = `${pct}%`;
+
+    const devs = S.devices.length ? S.devices : (S.device ? [S.device] : []);
+    $('#spSub').textContent = S.cfg.mode === 'demo' ? '本地演示空间' : `${S.cfg.region} · ${devs.length} 台设备`;
+    $('#spDevCard').innerHTML = devs.map(d => {
+      const online = Date.now() - (d.lastSeen || 0) < 180000;
+      const isMe = S.device && d.id === S.device.id;
+      return `<div class="pd-row">
+        <div class="pd-row-ico"><svg class="i xs"><use href="#i-${devIconName(d.kind)}"/></svg></div>
+        <div class="pd-row-body">
+          <div class="pd-row-top">
+            <span class="pd-row-title">${esc(d.name)}</span>
+            <span class="pd-row-time">${online ? '在线' : fmtRailTime(d.lastSeen)}</span>
+          </div>
+          <div class="pd-row-sub">${isMe ? '当前正在使用的设备' : '已配对云端设备'}</div>
+          ${isMe ? '<div class="pd-tags"><span class="pd-tag sage">本机</span></div>' : ''}
+        </div>
+      </div>`;
+    }).join('');
   }
 
   window.addEventListener('popstate', () => {
@@ -1530,14 +1705,20 @@
     const ghostArr = inGhost ? [...S.ghostMsgs.values()].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)) : [];
     const ghostUps = inGhost ? S.uploads.filter(u => u.tid === '__ghost__') : [];
     const showStream = hasActive || (inGhost && (ghostArr.length > 0 || ghostUps.length > 0));
+    const isMobTab = window.matchMedia('(max-width:1023px)').matches;
+    const onRecords = isMobTab && S.mobileTab === 'records' && !showStream;
+    const onSpace = isMobTab && S.mobileTab === 'space' && !showStream;
 
-    $('#hero').hidden = showStream;
+    document.body.classList.toggle('in-thread', showStream);
+    $('#hero').hidden = showStream || onRecords || onSpace;
+    $('#mobileRecordsView').hidden = !onRecords;
+    $('#mobileSpaceView').hidden = !onSpace;
     $('#stream').hidden = !showStream;
     $('#topTitleWrap').hidden = !showStream;
     $('#chatTopPair').hidden = !hasActive;
-    $('#btnGhost').hidden = hasActive;
+    $('#btnGhost').hidden = hasActive || onRecords || onSpace;
     $('#btnGhostClear').hidden = !(inGhost && ghostArr.length > 0);
-    $('#btnTopInfo').hidden = hasActive;
+    $('#btnTopInfo').hidden = hasActive || onSpace;
 
     $('#heroNormalIcon').hidden = inGhost;
     $('#heroGhostIcon').hidden = !inGhost;
@@ -1548,6 +1729,9 @@
       if (S.selectMode) exitSelectMode();
       else updateSelectBar();
       $('#heroGreet').textContent = inGhost ? '无痕传输' : greetingText();
+      renderMobileDeck();
+      if (onRecords) renderMobileRecords();
+      if (onSpace) renderMobileSpace();
       return;
     }
 
@@ -1747,6 +1931,8 @@
     $('#storeCost').textContent = S.cfg.mode === 'demo' ? '本地免费' : `≈ ¥${(gb * 0.10).toFixed(2)}/月`;
     $('#storeBar').style.width = Math.min(100, (gb / 50) * 100) + '%';
     $('#storeLegend').textContent = `${S.fileObjects.length} 个云文件 · 上行免费`;
+    if (S.mobileTab === 'space') renderMobileSpace();
+    if (S.mobileTab === 'home' && !S.activeId) renderMobileDeck();
   }
 
   /* ============================== Send Text & Files ============================== */

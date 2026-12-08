@@ -1,0 +1,170 @@
+/* ==========================================================================
+   Porcelain Deck Design System — Unified Tokens
+   Source of truth: ./DESIGN.md (version: alpha)
+   ========================================================================== */
+
+:root {
+  /* Palette — Light (Warm Porcelain) */
+  --pd-primary: #111111;
+  --pd-accent: #D9714E;
+
+  --pd-canvas: #F7F5F0;
+  --pd-surface: #FFFFFF;
+  --pd-bubble: #ECEAE5;
+  --pd-well: #EFEDE8;
+  --pd-hairline: #DAD7D0;
+  --pd-hairline-soft: #E6E3DD;
+  --pd-pill-outline: #CFCBC3;
+
+  --pd-ink: #111111;
+  --pd-ink-fg: #FFFFFF;
+  --pd-text: #2B2A27;
+  --pd-secondary: #6E6C67;
+  --pd-tertiary: #A3A09A;
+
+  /* Pastel Content Chips & Status Tags */
+  --pd-chip-butter: #F6E1A8;
+  --pd-chip-butter-ink: #7A5A12;
+  --pd-chip-sage: #DCE5D4;
+  --pd-chip-sage-ink: #3F5A38;
+  --pd-chip-mist: #E1E2EC;
+  --pd-chip-mist-ink: #454A6B;
+
+  /* Elevation — lift, not depth */
+  --pd-shadow-card: 0 6px 18px rgba(0, 0, 0, 0.04);
+  --pd-shadow-capsule: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --pd-shadow-overlay: 0 20px 56px rgba(17, 17, 17, 0.16);
+
+  /* Typography */
+  --pd-font-serif: "New York", "Iowan Old Style", Georgia, "Songti SC", "Noto Serif SC", "STSong", serif;
+  --pd-font-sans: "SF Pro Text", "SF Pro Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --pd-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type Scale (1px = 1pt) */
+  --pd-display-size: 36px;
+  --pd-display-weight: 500;
+  --pd-display-lh: 1.08;
+  --pd-display-track: -0.9px;
+
+  --pd-figure-size: 52px;
+  --pd-figure-weight: 400;
+  --pd-figure-lh: 1.0;
+  --pd-figure-track: -1.2px;
+
+  --pd-question-size: 25px;
+  --pd-question-weight: 500;
+  --pd-question-lh: 1.15;
+  --pd-question-track: -0.4px;
+
+  --pd-row-title-size: 17.5px;
+  --pd-row-title-weight: 500;
+  --pd-row-title-lh: 1.25;
+  --pd-row-title-track: -0.1px;
+
+  --pd-section-size: 13px;
+  --pd-section-weight: 600;
+  --pd-section-lh: 1.2;
+  --pd-section-track: 0.2px;
+
+  --pd-bubble-size: 16.5px;
+  --pd-bubble-lh: 1.4;
+
+  --pd-rationale-size: 17px;
+  --pd-rationale-lh: 1.35;
+
+  --pd-pill-size: 17px;
+  --pd-pill-weight: 500;
+
+  --pd-body-size: 15px;
+  --pd-body-lh: 1.4;
+
+  --pd-meta-size: 14px;
+  --pd-meta-lh: 1.3;
+
+  --pd-tag-size: 12px;
+  --pd-tag-weight: 500;
+
+  --pd-tab-size: 11.5px;
+  --pd-tab-weight: 500;
+
+  /* Radii */
+  --pd-r-chip: 5px;
+  --pd-r-bubble: 22px;
+  --pd-r-card: 26px;
+  --pd-r-pill: 9999px;
+
+  /* Spacing & Layout Rhythm */
+  --pd-margin: 20px;
+  --pd-card-pad: 22px;
+  --pd-card-gap: 14px;
+  --pd-deck-offset: 9px;
+  --pd-deck-inset: 14px;
+  --pd-section-gap: 30px;
+  --pd-pill-h: 52px;
+  --pd-tab-h: 64px;
+  --pd-hairline-w: 0.5px;
+
+  /* Semantic Aliases for App Components */
+  --bg: var(--pd-canvas);
+  --sheet: var(--pd-canvas);
+  --drawer: var(--pd-canvas);
+  --surface: var(--pd-surface);
+  --surface-2: var(--pd-well);
+  --line: var(--pd-hairline);
+  --line-soft: var(--pd-hairline-soft);
+  --line-strong: var(--pd-pill-outline);
+  --txt: var(--pd-ink);
+  --txt-body: var(--pd-text);
+  --txt-2: var(--pd-secondary);
+  --txt-3: var(--pd-tertiary);
+  --ink: var(--pd-ink);
+  --ink-fg: var(--pd-ink-fg);
+  --brand: var(--pd-accent);
+  --brand-soft: rgba(217, 113, 87, 0.12);
+  --bubble-me: var(--pd-surface);
+  --bubble-other: var(--pd-bubble);
+  --ok: var(--pd-chip-sage-ink);
+  --ok-bg: var(--pd-chip-sage);
+  --warn: var(--pd-chip-butter-ink);
+  --warn-bg: var(--pd-chip-butter);
+  --danger: #B84A39;
+  --shadow-sm: var(--pd-shadow-card);
+  --shadow-md: var(--pd-shadow-capsule);
+  --shadow-lg: var(--pd-shadow-overlay);
+  --font: var(--pd-font-sans);
+  --serif: var(--pd-font-serif);
+  --mono: var(--pd-font-mono);
+}
+
+[data-theme="dark"] {
+  --pd-primary: #F4F2ED;
+  --pd-accent: #D9714E;
+
+  --pd-canvas: #161513;
+  --pd-surface: #211F1C;
+  --pd-bubble: #2B2926;
+  --pd-well: #2E2C29;
+  --pd-hairline: #3A3733;
+  --pd-hairline-soft: #302D2A;
+  --pd-pill-outline: #44403B;
+
+  --pd-ink: #F4F2ED;
+  --pd-ink-fg: #161513;
+  --pd-text: #E2DFD8;
+  --pd-secondary: #9D9992;
+  --pd-tertiary: #6C6964;
+
+  --pd-chip-butter: #4A3E1E;
+  --pd-chip-butter-ink: #F1D58A;
+  --pd-chip-sage: #2F3A2B;
+  --pd-chip-sage-ink: #BFD3B5;
+  --pd-chip-mist: #2E3040;
+  --pd-chip-mist-ink: #C5C8E0;
+
+  --pd-shadow-card: 0 6px 18px rgba(0, 0, 0, 0.28);
+  --pd-shadow-capsule: 0 8px 24px rgba(0, 0, 0, 0.36);
+  --pd-shadow-overlay: 0 24px 64px rgba(0, 0, 0, 0.65);
+
+  --brand-soft: rgba(217, 113, 78, 0.16);
+  --danger: #E07A68;
+}

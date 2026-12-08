@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" id="metaTheme" content="#f3f2ec">
+<meta name="theme-color" id="metaTheme" content="#F7F5F0">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Arc">
@@ -13,6 +13,7 @@
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./tokens.css">
 <link rel="stylesheet" href="./app.css">
 </head>
 <body>
@@ -68,6 +69,9 @@
   <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M10.5 13.5l9-9M19.5 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h4"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5.5 12.5l4.2 4.2L18.5 7.5"/></symbol>
   <symbol id="i-checks" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M8 12.2l2.8 2.8 5.4-5.6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+  <symbol id="i-deck" viewBox="0 0 24 24"><rect x="4" y="7.5" width="16" height="12.5" rx="3"/><path d="M6.5 4.5h11M8 2h8"/></symbol>
+  <symbol id="i-check-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 12.3l2.3 2.3 4.8-5"/></symbol>
 </defs></svg>
 
 <!-- ================= 连接 / 配对页 ================= -->
@@ -225,6 +229,17 @@
       <button class="circle-btn mobile-drawer-btn" id="btnMenu" aria-label="打开对话列表">
         <svg class="i"><use href="#i-menu"/></svg>
       </button>
+      <button class="circle-btn mobile-back-btn" id="btnMobileBack" hidden aria-label="返回主页">
+        <svg class="i"><use href="#i-back"/></svg>
+      </button>
+
+      <!-- Porcelain Deck 移动端居中线条头像 -->
+      <button class="pd-avatar" id="pdAvatarBtn" title="Arc · 查看空间状态" aria-label="Arc 头像">
+        <svg viewBox="0 0 56 56" aria-hidden="true">
+          <circle cx="28" cy="28" r="10" fill="var(--pd-accent)"/>
+          <path d="M12 29.5c3.5-5.5 7.2-5.5 10.6 0s7.2 5.5 10.8 0 7.2-5.5 10.6 0" fill="none" stroke="var(--pd-ink)" stroke-width="2.1" stroke-linecap="round"/>
+        </svg>
+      </button>
 
       <div class="top-title-wrap" id="topTitleWrap" hidden>
         <button class="top-title" id="btnRename" title="点击修改对话名">
@@ -257,35 +272,131 @@
 
     <!-- 主内容圆角卡片（大呼吸感） -->
     <div class="canvas-sheet">
-      <!-- 欢迎 / 新对话主页（普通 & 无痕双态） -->
+      <!-- 欢迎 / 新对话主页（Porcelain Deck 决策卡栈 + 普通 & 无痕双态） -->
       <div class="hero" id="hero">
-        <div class="emblem hero-emblem" id="heroNormalIcon">
-          <svg viewBox="0 0 160 160" aria-hidden="true">
-            <defs>
-              <linearGradient id="emCobalt2" x1="0.3" y1="0" x2="0.7" y2="1">
-                <stop offset="0%" stop-color="#3b82f6"/>
-                <stop offset="100%" stop-color="#1d4ed8"/>
-              </linearGradient>
-            </defs>
-            <polygon points="34,128 70,32 91,32 56,128" fill="var(--txt)"/>
-            <polygon points="83,52 103,52 126,128 104,128" fill="url(#emCobalt2)"/>
-            <polygon points="66,92 112,92 117,109 60,109" fill="url(#emCobalt2)"/>
-          </svg>
+        <div class="pd-hero-top">
+          <div class="emblem hero-emblem" id="heroNormalIcon">
+            <svg viewBox="0 0 160 160" aria-hidden="true">
+              <defs>
+                <linearGradient id="emCobalt2" x1="0.3" y1="0" x2="0.7" y2="1">
+                  <stop offset="0%" stop-color="#3b82f6"/>
+                  <stop offset="100%" stop-color="#1d4ed8"/>
+                </linearGradient>
+              </defs>
+              <polygon points="34,128 70,32 91,32 56,128" fill="var(--txt)"/>
+              <polygon points="83,52 103,52 126,128 104,128" fill="url(#emCobalt2)"/>
+              <polygon points="66,92 112,92 117,109 60,109" fill="url(#emCobalt2)"/>
+            </svg>
+          </div>
+          <div class="ghost-hero-ico" id="heroGhostIcon" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4.5 20V11a7.5 7.5 0 0 1 15 0v9l-2.5-2-2.5 2-2.5-2-2.5 2-2.5-2-2.5 2z" fill="currentColor"/>
+              <circle cx="9.3" cy="11" r="1.4" fill="var(--sheet)"/>
+              <circle cx="14.7" cy="11" r="1.4" fill="var(--sheet)"/>
+            </svg>
+          </div>
+          <div class="pd-hero-date" id="heroDate"></div>
+          <h2 class="hero-greet serif" id="heroGreet">你好，准备传点什么</h2>
+          <p class="hero-ghost-desc" id="heroGhostDesc" hidden>无痕传输不会出现在历史记录、侧边栏和搜索中，<br>15 分钟后或点右上角销毁图标即从云端彻底清除。</p>
         </div>
-        <div class="ghost-hero-ico" id="heroGhostIcon" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M4.5 20V11a7.5 7.5 0 0 1 15 0v9l-2.5-2-2.5 2-2.5-2-2.5 2-2.5-2-2.5 2z" fill="currentColor"/>
-            <circle cx="9.3" cy="11" r="1.4" fill="var(--sheet)"/>
-            <circle cx="14.7" cy="11" r="1.4" fill="var(--sheet)"/>
-          </svg>
+
+        <!-- Soft grey assistant bubble (Porcelain Deck: #ECEAE5, 22px radius, no border, no tail) -->
+        <div class="pd-assistant-bubble" id="heroBubble">
+          <div class="pd-bubble-copy" id="heroBubbleCopy">云空间已连接，文件与文字可实时同步到你的其他设备。</div>
+          <button class="status-pill" id="btnHeroStatus">
+            <span class="dot on" id="heroDot"></span>
+            <span id="heroPillText">腾讯云 COS · 已就绪</span>
+          </button>
         </div>
-        <h2 class="hero-greet serif" id="heroGreet">你好，准备传点什么</h2>
-        <p class="hero-ghost-desc" id="heroGhostDesc" hidden>无痕传输不会出现在历史记录、侧边栏和搜索中，<br>15 分钟后或点右上角销毁图标即从云端彻底清除。</p>
-        <button class="status-pill" id="btnHeroStatus">
-          <span class="dot on" id="heroDot"></span>
-          <span id="heroPillText">腾讯云 COS · 已就绪</span>
-        </button>
+
+        <!-- Porcelain Deck: Physical stacked card deck (mobile signature) -->
+        <div class="pd-deck-wrap" id="heroDeck">
+          <div class="pd-deck-ghost g2" id="deckGhost2" hidden aria-hidden="true"></div>
+          <div class="pd-deck-ghost g1" id="deckGhost1" hidden aria-hidden="true"></div>
+          <div class="pd-deck-card" id="deckCard">
+            <div class="pd-deck-head">
+              <span class="pd-chip-row">
+                <span class="pd-chip mist" id="deckChip"><svg class="i xs"><use href="#i-chat"/></svg></span>
+                <span class="pd-deck-source" id="deckSource">最近对话</span>
+              </span>
+              <span class="pd-deck-counter" id="deckCounter">1 of 1</span>
+            </div>
+            <h3 class="pd-deck-q serif" id="deckQuestion">All clear for today.</h3>
+            <p class="pd-deck-r" id="deckRationale">输入文字或选择文件，即刻在多设备间同步。</p>
+            <div class="pd-pill-pair" id="deckActions">
+              <button class="pd-pill outlined" id="btnDeckSkip" type="button">换一个</button>
+              <button class="pd-pill solid" id="btnDeckOpen" type="button">打开对话</button>
+            </div>
+          </div>
+        </div>
       </div>
+
+      <!-- 移动端 Tab 2：最近记录（Porcelain Deck 分组细线白卡） -->
+      <section class="pd-tab-view" id="mobileRecordsView" hidden>
+        <div class="pd-view-head">
+          <div>
+            <h2 class="pd-view-title serif">最近对话</h2>
+            <p class="pd-view-sub" id="recSub">全部云端传输记录</p>
+          </div>
+          <div class="pd-count-pill" id="recCountPill">
+            <span class="pd-terracotta-dot" id="recUnreadDot" hidden></span>
+            <span id="recCountTxt">0 条对话</span>
+          </div>
+        </div>
+        <label class="pd-search-pill">
+          <svg class="i sm"><use href="#i-search"/></svg>
+          <input id="recSearchIn" placeholder="搜索对话、文字、文件…" autocomplete="off">
+        </label>
+        <div class="pd-group-card" id="recListCard"></div>
+      </section>
+
+      <!-- 移动端 Tab 3：空间与设备（Porcelain Deck 衬线大数字 + 环形图） -->
+      <section class="pd-tab-view" id="mobileSpaceView" hidden>
+        <div class="pd-view-head">
+          <div>
+            <h2 class="pd-view-title serif">空间与设备</h2>
+            <p class="pd-view-sub" id="spSub">腾讯云 COS 直连 · 0 代理</p>
+          </div>
+        </div>
+
+        <div class="pd-stat-card">
+          <div class="pd-stat-nums">
+            <div class="pd-stat-block">
+              <div class="pd-figure serif" id="spUsedNum">0<span class="pd-fig-unit" id="spUsedUnit">MB</span></div>
+              <div class="pd-stat-label">云端已用存储</div>
+            </div>
+            <div class="pd-stat-block">
+              <div class="pd-figure serif" id="spFilesNum">0</div>
+              <div class="pd-stat-label">云端文件总数</div>
+            </div>
+          </div>
+          <div class="pd-ring-wrap" aria-hidden="true">
+            <svg class="pd-ring" viewBox="0 0 88 88">
+              <circle class="pd-ring-track" cx="44" cy="44" r="36"/>
+              <circle class="pd-ring-fill" id="spRingFill" cx="44" cy="44" r="36" stroke-dasharray="226.2" stroke-dashoffset="226.2"/>
+            </svg>
+            <div class="pd-ring-center">
+              <div class="pd-ring-pct serif" id="spRingPct">0%</div>
+              <div class="pd-ring-sub" id="spCostTxt">¥0.00/月</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="pd-sec-head">在线与已配对设备</div>
+        <div class="pd-group-card" id="spDevCard"></div>
+
+        <div class="pd-sec-head">外观与连接</div>
+        <div class="pd-group-card pd-pad-card">
+          <div class="theme-seg" id="spThemeSeg">
+            <button class="tseg on" data-t="light"><svg class="i xs"><use href="#i-sun"/></svg> 暖白瓷面</button>
+            <button class="tseg" data-t="dark"><svg class="i xs"><use href="#i-moon"/></svg> 深色夜读</button>
+          </div>
+          <div class="pd-pill-pair" style="margin-top:14px">
+            <button class="pd-pill outlined" id="btnSpSwitch" type="button">切换空间</button>
+            <button class="pd-pill solid" id="btnSpPair" type="button">扫码配对</button>
+          </div>
+        </div>
+      </section>
 
       <!-- 对话消息流 -->
       <div class="stream" id="stream" hidden>
@@ -293,7 +404,7 @@
       </div>
 
       <!-- 底部大胶囊悬浮输入框（无论主页还是对话中随时直接发！） -->
-      <div class="composer-wrap">
+      <div class="composer-wrap" id="composerWrap">
         <div class="composer-pill" id="composerPill">
           <button class="pill-ico" id="btnFile" title="发送文件">
             <svg class="i"><use href="#i-plus"/></svg>
@@ -319,6 +430,22 @@
         </div>
       </div>
     </div>
+
+    <!-- 移动端底部悬浮胶囊导航栏（Porcelain Deck: 64px tall, 20px margin, hairline, #EFEDE8 active well） -->
+    <nav class="pd-tab-capsule" id="mobileTabCapsule" aria-label="主导航">
+      <button class="pd-tab-item on" data-mtab="home" type="button">
+        <svg class="i sm"><use href="#i-chat"/></svg>
+        <span>传输</span>
+      </button>
+      <button class="pd-tab-item" data-mtab="records" type="button">
+        <svg class="i sm"><use href="#i-deck"/></svg>
+        <span>记录</span>
+      </button>
+      <button class="pd-tab-item" data-mtab="space" type="button">
+        <svg class="i sm"><use href="#i-check-circle"/></svg>
+        <span>空间</span>
+      </button>
+    </nav>
 
     <div class="drop" id="drop">
       <span><svg class="i"><use href="#i-folder"/></svg>松手直接发送到对话</span>
