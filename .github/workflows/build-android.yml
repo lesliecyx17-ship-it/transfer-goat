@@ -159,6 +159,7 @@ jobs:
           import android.webkit.MimeTypeMap;
           import android.widget.Toast;
           import androidx.core.content.FileProvider;
+          import androidx.activity.OnBackPressedCallback;
           import androidx.core.content.IntentCompat;
           import androidx.core.view.WindowInsetsControllerCompat;
           import com.getcapacitor.BridgeActivity;
@@ -545,6 +546,26 @@ jobs:
                       getBridge().getWebView().addJavascriptInterface(new NativeBridge(), "GoatNative");
                   }
                   processIncomingShareIntent(getIntent());
+
+                  // Route Android system back gesture / key into the web app (close drawer/modals, leave chat -> home).
+                  // Only when the app is already at its home screen do we send the task to background.
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          if (getBridge() == null || getBridge().getWebView() == null) {
+                              moveTaskToBack(true);
+                              return;
+                          }
+                          getBridge().getWebView().evaluateJavascript(
+                              "(function(){try{return (window.__arcHandleBack && window.__arcHandleBack()) ? '1' : '0';}catch(e){return '0';}})()",
+                              value -> {
+                                  if (value == null || !value.contains("1")) {
+                                      moveTaskToBack(true);
+                                  }
+                              }
+                          );
+                      }
+                  });
               }
 
               @Override

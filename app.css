@@ -524,8 +524,8 @@ body.in-thread .pd-avatar{display:none}
   body.in-thread .pd-avatar,
   body.mtab-records .pd-avatar,
   body.mtab-space .pd-avatar{display:none}
-  body.in-thread .mobile-drawer-btn{display:none}
-  body.in-thread .mobile-back-btn{display:grid}
+  body.in-thread .mobile-drawer-btn{display:grid}
+  body.in-thread .mobile-back-btn{display:none}
 
   /* Edge-to-edge warm porcelain canvas */
   .canvas-sheet{

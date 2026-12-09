@@ -250,22 +250,26 @@
   });
   $('#recSearchIn').oninput = () => renderMobileRecords();
 
-  // Touch edge-swipe gesture (Claude Mobile feel!)
+  // Touch swipe gesture: swipe RIGHT from anywhere in the content (not just the screen edge,
+  // which Android reserves for the system back gesture) to open the drawer.
   {
     let tracking = false;
     let mode = null; // 'open' | 'close'
     let startX = 0, startY = 0, lastX = 0, locked = false;
     const rail = $('#rail');
     const isMob = () => window.matchMedia('(max-width:1023px)').matches;
+    const NO_SWIPE = 'textarea, input, select, video, audio, .composer-pill, .select-bar, .pd-tab-capsule, .pv-body, .lb-body';
 
     document.addEventListener('touchstart', (e) => {
       if (!isMob() || $('#app').hidden || e.touches.length !== 1) return;
-      if (!$('#pairModal').hidden || !$('#scanModal').hidden || !$('#lightbox').hidden || $('#aside').classList.contains('open')) return;
+      if (!$('#pairModal').hidden || !$('#scanModal').hidden || !$('#lightbox').hidden || !$('#previewModal').hidden
+        || !$('#threadMenu').hidden || $('#aside').classList.contains('open') || S.selectMode) return;
       const t = e.touches[0];
       const open = document.body.classList.contains('drawer-open');
-      if (!open && t.clientX <= 34) {
+      if (!open) {
+        if (e.target.closest && e.target.closest(NO_SWIPE)) return;
         tracking = true; mode = 'open'; startX = lastX = t.clientX; startY = t.clientY; locked = false;
-      } else if (open) {
+      } else {
         tracking = true; mode = 'close'; startX = lastX = t.clientX; startY = t.clientY; locked = false;
       }
     }, { passive: true });
@@ -276,8 +280,9 @@
       const dx = t.clientX - startX;
       const dy = t.clientY - startY;
       if (!locked) {
-        if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) { tracking = false; return; }
-        if (Math.abs(dx) > 8) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { tracking = false; return; }
+        if (mode === 'open' && dx < -10) { tracking = false; return; }
+        if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.6) {
           locked = true;
           rail.style.transition = 'none';
         } else return;
@@ -1048,7 +1053,8 @@
     requestAnimationFrame(scrollBottom);
   }
 
-  function goNewHome() {
+  function goNewHome(opts) {
+    const wantFocus = !(opts && opts.focus === false);
     exitSelectMode();
     if (S.ghostMode) {
       S.ghostMode = false;
@@ -1064,7 +1070,7 @@
     setDrawer(false);
     renderRail();
     renderMain();
-    setTimeout(() => $('#ta').focus(), 100);
+    if (wantFocus) setTimeout(() => $('#ta').focus(), 100);
   }
 
   function setMobileTab(tab) {
@@ -1233,6 +1239,25 @@
     if (document.body.classList.contains('drawer-open')) { setDrawer(false); return; }
     if (S.activeId) { S.activeId = null; renderRail(); renderMain(); }
   });
+
+  // Android system back gesture / key (called from native MainActivity). Returns true if consumed in-app.
+  window.__arcHandleBack = () => {
+    try {
+      if (S.selectMode) { exitSelectMode(); return true; }
+      if (!$('#previewModal').hidden) { closePreview(); return true; }
+      if (!$('#threadMenu').hidden) { closeThreadMenu(); return true; }
+      if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lbImg').src = ''; return true; }
+      if (!$('#scanModal').hidden) { const b = $('#btnScanClose'); if (b) b.click(); else $('#scanModal').hidden = true; return true; }
+      if (!$('#pairModal').hidden) { $('#pairModal').hidden = true; return true; }
+      if (!$('#installModal').hidden) { $('#installModal').hidden = true; return true; }
+      if ($('#aside').classList.contains('open')) { toggleAside(false); return true; }
+      if (document.body.classList.contains('drawer-open')) { setDrawer(false); return true; }
+      if ($('#app').hidden) return false;
+      if (S.activeId || S.ghostMode) { goNewHome({ focus: false }); $('#ta').blur(); return true; }
+      if (S.mobileTab && S.mobileTab !== 'home') { setMobileTab('home'); return true; }
+    } catch {}
+    return false;
+  };
 
   /* ============================== Thread Action Sheet (Long-Press / Right-Click) ============================== */
   let menuTid = null;
