@@ -165,6 +165,34 @@
     return `${days[d.getDay()]}${part}`;
   }
 
+  /* ============================== In-app Text Prompt (Electron has no window.prompt) ============================== */
+  function askText(title, initial = '', placeholder = '') {
+    return new Promise((resolve) => {
+      const ov = $('#textPromptModal');
+      const inp = $('#tpInput');
+      $('#tpTitle').textContent = title;
+      inp.value = initial;
+      inp.placeholder = placeholder;
+      ov.hidden = false;
+      setTimeout(() => { inp.focus(); inp.select(); }, 30);
+      const done = (val) => {
+        ov.hidden = true;
+        $('#tpOk').onclick = null;
+        $('#tpCancel').onclick = null;
+        inp.onkeydown = null;
+        ov.onclick = null;
+        resolve(val);
+      };
+      $('#tpOk').onclick = () => done(inp.value);
+      $('#tpCancel').onclick = () => done(null);
+      ov.onclick = (e) => { if (e.target === ov) done(null); };
+      inp.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); done(inp.value); }
+        else if (e.key === 'Escape') { e.preventDefault(); done(null); }
+      };
+    });
+  }
+
   /* ============================== Toast ============================== */
   let toastTimer = null;
   function toast(msg) {
@@ -1250,6 +1278,7 @@
       if (!$('#scanModal').hidden) { const b = $('#btnScanClose'); if (b) b.click(); else $('#scanModal').hidden = true; return true; }
       if (!$('#pairModal').hidden) { $('#pairModal').hidden = true; return true; }
       if (!$('#installModal').hidden) { $('#installModal').hidden = true; return true; }
+      if (!$('#textPromptModal').hidden) { $('#tpCancel').click(); return true; }
       if ($('#aside').classList.contains('open')) { toggleAside(false); return true; }
       if (document.body.classList.contains('drawer-open')) { setDrawer(false); return true; }
       if ($('#app').hidden) return false;
@@ -1285,11 +1314,11 @@
     updateThreadMeta(tid, { pinned: !t.pinned });
     toast(!t.pinned ? '已置顶' : '已取消置顶');
   };
-  $('#tmRename').onclick = () => {
+  $('#tmRename').onclick = async () => {
     const tid = menuTid; closeThreadMenu();
     const t = S.threads.get(tid);
     if (!t) return;
-    const next = prompt('修改对话名称', t.title || '');
+    const next = await askText('重命名对话', t.title || '');
     if (next && next.trim()) updateThreadMeta(tid, { title: next.trim(), autoTitle: false });
   };
   $('#tmArchive').onclick = () => {
@@ -1949,7 +1978,7 @@
     }).join('');
 
     $('#devList').querySelectorAll('[data-rendev]').forEach(b => b.onclick = async () => {
-      const next = prompt('修改本机名称', S.device?.name || '');
+      const next = await askText('修改本机名称', S.device?.name || '');
       if (!next || !next.trim()) return;
       S.device.name = next.trim();
       saveJson(DEV_KEY, S.device);
@@ -2232,11 +2261,12 @@
     renderRail();
   });
 
-  $('#btnRename').onclick = () => {
+  $('#btnRename').onclick = async () => {
     if (!S.activeId || S.ghostMode) return;
-    const t = S.threads.get(S.activeId);
-    const next = prompt('修改对话名称', t?.title || '');
-    if (next && next.trim()) updateThreadMeta(S.activeId, { title: next.trim(), autoTitle: false });
+    const tid = S.activeId;
+    const t = S.threads.get(tid);
+    const next = await askText('重命名对话', t?.title || '');
+    if (next && next.trim()) updateThreadMeta(tid, { title: next.trim(), autoTitle: false });
   };
 
   $('#lbClose').onclick = () => { $('#lightbox').hidden = true; $('#lbImg').src = ''; };

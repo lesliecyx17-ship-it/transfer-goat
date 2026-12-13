@@ -572,6 +572,18 @@
   </div>
 </div>
 
+<!-- ================= 文字输入弹窗（重命名等，替代 Electron 不支持的 prompt） ================= -->
+<div class="overlay" id="textPromptModal" hidden>
+  <div class="sheet tp-sheet">
+    <h3 class="serif" id="tpTitle">重命名</h3>
+    <input class="field tp-input" id="tpInput" autocomplete="off" maxlength="80">
+    <div class="pd-pill-pair tp-acts">
+      <button class="pd-pill outlined" id="tpCancel" type="button">取消</button>
+      <button class="pd-pill solid" id="tpOk" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
 <!-- ================= 侧边栏对话长按/右键操作菜单 ================= -->
 <div class="action-overlay" id="threadMenu" hidden>
   <div class="action-sheet">

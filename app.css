@@ -323,6 +323,12 @@ body.select-mode .msg button,body.select-mode .msg a,body.select-mode .msg video
 .sheet h3{margin:0 0 5px;font-size:19px;font-weight:600}
 .sheet .sub{margin:0 0 14px;font-size:12.5px;color:var(--txt-3);line-height:1.55}
 .sheet-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.tp-sheet{max-width:380px;background:var(--pd-surface);border:var(--pd-hairline-w) solid var(--pd-hairline);border-radius:var(--pd-r-card);padding:22px}
+.tp-sheet h3{font-size:22px;font-weight:500;letter-spacing:-.3px;margin-bottom:14px;color:var(--pd-ink)}
+.tp-input{height:46px;font-size:15px;border-radius:14px;border:var(--pd-hairline-w) solid var(--pd-pill-outline);background:var(--pd-canvas)}
+.tp-input:focus{border-color:var(--pd-ink);box-shadow:none}
+.tp-acts{margin-top:18px}
+.overlay{z-index:70}
 .install-steps{display:flex;flex-direction:column;gap:9px;font-size:13px;color:var(--txt-2);line-height:1.6;
   background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:13px 14px}
 .install-steps strong{color:var(--txt)}
