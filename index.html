@@ -409,6 +409,9 @@
           <button class="pill-ico" id="btnFile" title="发送文件">
             <svg class="i"><use href="#i-plus"/></svg>
           </button>
+          <button class="pill-ico" id="btnFolder" title="发送文件夹">
+            <svg class="i sm"><use href="#i-folder"/></svg>
+          </button>
           <textarea id="ta" rows="1" placeholder="输入或发送文件…"></textarea>
           <button class="pill-ico" id="btnImg" title="图片 / 视频">
             <svg class="i"><use href="#i-image"/></svg>
@@ -598,15 +601,46 @@
   </div>
 </div>
 
-<!-- ================= 文件内嵌预览弹窗 (PDF / 文本 / 代码 / 音频) ================= -->
+<!-- ================= 文件夹浏览器（类文件管理器独立页面） ================= -->
+<div class="folder-page" id="folderModal" hidden>
+  <header class="fp-top">
+    <button class="circle-btn" id="fpBack" aria-label="返回"><svg class="i"><use href="#i-back"/></svg></button>
+    <div class="fp-title-wrap">
+      <h2 class="fp-title serif" id="fpTitle">文件夹</h2>
+      <div class="fp-sub" id="fpSub">0 个文件</div>
+    </div>
+    <div class="fp-acts">
+      <button class="btn-soft" id="fpSelectToggle" type="button">多选</button>
+      <button class="btn-solid" id="fpDownloadAll" type="button">全部下载</button>
+    </div>
+  </header>
+  <div class="fp-nav-bar">
+    <div class="fp-crumbs" id="fpCrumbs"></div>
+    <label class="fp-search">
+      <svg class="i xs"><use href="#i-search"/></svg>
+      <input id="fpSearchIn" placeholder="筛选文件…" autocomplete="off">
+    </label>
+  </div>
+  <div class="fp-body" id="fpBody"></div>
+  <div class="fp-sel-bar" id="fpSelBar" hidden>
+    <button class="sel-act" id="fpSelAll" type="button">全选本层</button>
+    <span class="sel-count" id="fpSelCount">已选 0 项</span>
+    <button class="btn-solid" id="fpSelDownload" type="button" disabled>下载所选</button>
+  </div>
+</div>
+
+<!-- ================= 文档内嵌预览（微信式阅读器：PDF / Word / Excel / PPT / Markdown / 代码 / 媒体 / ZIP） ================= -->
 <div class="lightbox preview-modal" id="previewModal" hidden>
-  <div class="lb-top">
-    <span class="lb-name" id="pvName"></span>
+  <div class="lb-top pv-top">
+    <button class="circle-btn sm" id="pvClose" aria-label="返回"><svg class="i sm"><use href="#i-back"/></svg></button>
+    <div class="pv-head-info">
+      <span class="lb-name pv-name" id="pvName"></span>
+      <span class="pv-sub" id="pvSub"></span>
+    </div>
     <div class="lb-acts">
-      <button class="btn-soft" id="pvCopy" hidden>复制全文</button>
-      <button class="btn-soft" id="pvOpenExt">用其他应用打开</button>
+      <button class="btn-soft" id="pvCopy" hidden>复制</button>
+      <button class="btn-soft" id="pvOpenExt">其他应用</button>
       <button class="btn-solid" id="pvDownload">下载</button>
-      <button class="circle-btn" id="pvClose" aria-label="关闭"><svg class="i"><use href="#i-x"/></svg></button>
     </div>
   </div>
   <div class="pv-body" id="pvBody"></div>
@@ -627,11 +661,13 @@
 </div>
 
 <input type="file" id="filePicker" multiple hidden>
+<input type="file" id="folderPicker" webkitdirectory multiple hidden>
 <div class="toast" id="toast"></div>
 
 <script src="./qr.js"></script>
 <script src="./jsqr.js"></script>
 <script src="./cos.js"></script>
+<script src="./doc-preview.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

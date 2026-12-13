@@ -50,7 +50,8 @@
     selectMode: false,
     selectedIds: new Set(),
     mobileTab: 'home',
-    deckIndex: 0
+    deckIndex: 0,
+    folderView: null
   };
   const GHOST_TTL = 15 * 60 * 1000; // 15 minutes auto-purge
 
@@ -291,7 +292,7 @@
     document.addEventListener('touchstart', (e) => {
       if (!isMob() || $('#app').hidden || e.touches.length !== 1) return;
       if (!$('#pairModal').hidden || !$('#scanModal').hidden || !$('#lightbox').hidden || !$('#previewModal').hidden
-        || !$('#threadMenu').hidden || $('#aside').classList.contains('open') || S.selectMode) return;
+        || !$('#folderModal').hidden || !$('#threadMenu').hidden || $('#aside').classList.contains('open') || S.selectMode) return;
       const t = e.touches[0];
       const open = document.body.classList.contains('drawer-open');
       if (!open) {
@@ -820,6 +821,12 @@
       keys.push(`threads/${tid}/msgs/${String(m.createdAt).padStart(15, '0')}-${m.id}.json`);
       if (m.fileKey) keys.push(m.fileKey);
       if (m.thumbKey) keys.push(m.thumbKey);
+      if (m.type === 'folder' && Array.isArray(m.entries)) {
+        for (const en of m.entries) {
+          if (en.fileKey) keys.push(en.fileKey);
+          if (en.thumbKey) keys.push(en.thumbKey);
+        }
+      }
     }
 
     S.threads.delete(tid);
@@ -899,7 +906,7 @@
 
     const targets = ids.map(id => map.get(id)).filter(Boolean);
     if (!targets.length) return;
-    const fileCnt = targets.filter(m => m.fileKey).length;
+    const fileCnt = targets.reduce((n, m) => n + (m.type === 'folder' ? (m.entries?.length || m.fileCount || 0) : (m.fileKey ? 1 : 0)), 0);
     const tip = fileCnt > 0
       ? `确定删除选中的 ${targets.length} 条消息？\n其中包含 ${fileCnt} 个云端文件，将一并从云端彻底清除。`
       : `确定删除选中的 ${targets.length} 条消息？`;
@@ -913,6 +920,14 @@
       keys.push(msgKey);
       if (m.fileKey) keys.push(m.fileKey);
       if (m.thumbKey) keys.push(m.thumbKey);
+      if (m.type === 'folder' && Array.isArray(m.entries)) {
+        for (const en of m.entries) {
+          if (en.fileKey) keys.push(en.fileKey);
+          if (en.thumbKey) keys.push(en.thumbKey);
+          const eid = `${m.id}::${en.path}`;
+          if (S.dlMap[eid]) delete S.dlMap[eid];
+        }
+      }
       map.delete(m.id);
       if (inGhost) S.ghostEtagMap.delete(msgKey);
       else S.etagMap.delete(msgKey);
@@ -1261,6 +1276,7 @@
   window.addEventListener('popstate', () => {
     if (S.selectMode) { exitSelectMode(); return; }
     if (!$('#previewModal').hidden) { closePreview(); return; }
+    if (!$('#folderModal').hidden) { stepFolderBack(); return; }
     if (!$('#threadMenu').hidden) { closeThreadMenu(); return; }
     if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lbImg').src = ''; return; }
     if ($('#aside').classList.contains('open')) { toggleAside(false); return; }
@@ -1273,6 +1289,7 @@
     try {
       if (S.selectMode) { exitSelectMode(); return true; }
       if (!$('#previewModal').hidden) { closePreview(); return true; }
+      if (!$('#folderModal').hidden) { stepFolderBack(); return true; }
       if (!$('#threadMenu').hidden) { closeThreadMenu(); return true; }
       if (!$('#lightbox').hidden) { $('#lightbox').hidden = true; $('#lbImg').src = ''; return true; }
       if (!$('#scanModal').hidden) { const b = $('#btnScanClose'); if (b) b.click(); else $('#scanModal').hidden = true; return true; }
@@ -1482,19 +1499,25 @@
         saveJson(DL_KEY, S.dlMap);
       }
       renderMain();
+      if (S.folderView) renderFolderBrowser();
       toast('下载完成：' + (ev.name || '文件'));
       return;
     }
     if (ev.status === 'error') {
       S.dlLive.delete(ev.id);
       renderMain();
+      if (S.folderView) renderFolderBrowser();
       toast(ev.error ? '下载失败：' + ev.error : '下载失败，请重试');
       return;
     }
     const prev = S.dlLive.get(ev.id);
     S.dlLive.set(ev.id, ev);
-    if (!prev) renderMain();
-    else patchDownload(ev);
+    if (!prev) {
+      renderMain();
+      if (S.folderView) renderFolderBrowser();
+    } else {
+      patchDownload(ev);
+    }
   }
   window.__goatDlEvent = handleDownloadEvent;
   if (window.GoatDesktop && typeof window.GoatDesktop.onDownloadEvent === 'function') {
@@ -1502,14 +1525,16 @@
   }
 
   function patchDownload(ev) {
-    const row = document.querySelector(`[data-mid="${ev.id}"]`);
-    if (!row) return;
-    const bar = row.querySelector('.dl-prog .bar-fill');
-    const txt = row.querySelector('.dl-prog .up-text');
-    if (bar) bar.style.width = (ev.pct || 0) + '%';
-    if (txt) txt.textContent = ev.total > 0
-      ? `下载中 ${ev.pct}% · ${fmtSize(ev.loaded)} / ${fmtSize(ev.total)}`
-      : `下载中 ${fmtSize(ev.loaded || 0)}…`;
+    const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(ev.id) : ev.id.replace(/"/g, '\\"');
+    const rows = document.querySelectorAll(`[data-mid="${safeId}"], [data-fp-eid="${safeId}"]`);
+    rows.forEach(row => {
+      const bar = row.querySelector('.dl-prog .bar-fill');
+      const txt = row.querySelector('.dl-prog .up-text');
+      if (bar) bar.style.width = (ev.pct || 0) + '%';
+      if (txt) txt.textContent = ev.total > 0
+        ? `下载中 ${ev.pct}% · ${fmtSize(ev.loaded)} / ${fmtSize(ev.total)}`
+        : `下载中 ${fmtSize(ev.loaded || 0)}…`;
+    });
   }
 
   async function openWithOtherApp(m) {
@@ -1593,7 +1618,9 @@
     }
   }
 
+  let pvCleanup = null;
   function closePreview() {
+    if (pvCleanup) { try { pvCleanup(); } catch {} pvCleanup = null; }
     $('#previewModal').hidden = true;
     $('#pvBody').innerHTML = '';
     $('#pvCopy').hidden = true;
@@ -1602,48 +1629,308 @@
 
   async function openFilePreview(m) {
     if (!m || !m.fileKey) return;
-    const isAndroidApp = !!(window.GoatNative && typeof window.GoatNative.downloadFile === 'function');
-    const name = m.fileName || '';
+    const name = m.fileName || '未命名文件';
     const mime = m.fileMime || '';
     const inlineUrl = mediaUrl(m.fileKey);
 
-    const isPdf = PDF_RE.test(mime) || PDF_RE.test(name);
-    const isTxt = (TXT_RE.test(mime) || TXT_RE.test(name)) && (m.fileSize || 0) <= 2 * 1024 * 1024;
-    const isAud = AUD_RE.test(mime) || AUD_RE.test(name);
-
-    // On Android WebView, PDFs/Office docs can't render inside <iframe>; download with live progress & open system chooser!
-    if ((!isTxt && !isAud) && (isAndroidApp || !isPdf)) {
-      await openWithOtherApp(m);
-      return;
-    }
-
-    $('#pvName').textContent = `${name} (${fmtSize(m.fileSize)})`;
+    if (pvCleanup) { try { pvCleanup(); } catch {} pvCleanup = null; }
+    $('#pvName').textContent = name;
+    $('#pvSub').textContent = `${fmtSize(m.fileSize)} · ${extOf(name)}`;
     $('#pvCopy').hidden = true;
     $('#pvOpenExt').onclick = () => { closePreview(); openWithOtherApp(m); };
     $('#pvDownload').onclick = () => triggerDownload(m, { openAfter: false });
+
     const body = $('#pvBody');
-    body.innerHTML = `<div style="margin:auto;color:rgba(255,255,255,.7);font-size:13px">加载预览中…</div>`;
+    body.innerHTML = `<div class="dp-loading">正在准备文档预览…</div>`;
     $('#previewModal').hidden = false;
 
-    if (isPdf) {
-      body.innerHTML = `<iframe class="pv-frame" src="${esc(inlineUrl)}"></iframe>`;
-      return;
-    }
-    if (isAud) {
-      body.innerHTML = `<audio class="pv-audio" src="${esc(inlineUrl)}" controls autoplay></audio>`;
-      return;
-    }
-    if (isTxt) {
-      try {
-        const res = await fetch(inlineUrl);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const text = await res.text();
-        body.innerHTML = `<pre class="pv-text">${esc(text)}</pre>`;
-        $('#pvCopy').hidden = false;
-        $('#pvCopy').onclick = () => copyText(text, '已复制全文');
-      } catch (err) {
-        body.innerHTML = `<div style="margin:auto;color:var(--danger);font-size:13px">预览加载失败：${esc(err.message)}</div>`;
+    try {
+      if (window.ArcDocPreview && typeof window.ArcDocPreview.render === 'function') {
+        await window.ArcDocPreview.render({
+          url: inlineUrl,
+          name,
+          mime,
+          size: m.fileSize || 0,
+          container: body,
+          fmtSize,
+          onTextReady: (txt) => {
+            $('#pvCopy').hidden = false;
+            $('#pvCopy').onclick = () => copyText(txt, '已复制文本');
+          },
+          onCleanup: (fn) => { pvCleanup = fn; },
+          onDownload: () => triggerDownload(m, { openAfter: false }),
+          onOpenExt: () => { closePreview(); openWithOtherApp(m); }
+        });
+      } else {
+        await openWithOtherApp(m);
+        closePreview();
       }
+    } catch (err) {
+      body.innerHTML = `<div class="dp-fallback-card">
+        <div class="dp-fb-badge">${esc(extOf(name))}</div>
+        <h3 class="serif">预览加载失败</h3>
+        <p>${esc(err.message || '请尝试下载或用其他应用打开')}</p>
+        <div class="pd-pill-pair">
+          <button type="button" class="pd-pill outlined" id="dpErrDl">下载到本地</button>
+          <button type="button" class="pd-pill solid" id="dpErrOpen">用其他应用打开</button>
+        </div>
+      </div>`;
+      body.querySelector('#dpErrDl').onclick = () => triggerDownload(m, { openAfter: false });
+      body.querySelector('#dpErrOpen').onclick = () => { closePreview(); openWithOtherApp(m); };
+    }
+  }
+
+  /* ============================== Folder File-Manager Browser ============================== */
+  function entryToPseudoMsg(folderMsg, en) {
+    return {
+      id: `${folderMsg.id}::${en.path}`,
+      fileKey: en.fileKey,
+      thumbKey: en.thumbKey || null,
+      fileName: en.name || (en.path || '').split('/').pop() || 'file',
+      fileSize: en.size || 0,
+      fileMime: en.mime || 'application/octet-stream'
+    };
+  }
+
+  function openFolderBrowser(m) {
+    if (!m || m.type !== 'folder') return;
+    S.folderView = {
+      msg: m,
+      path: [],
+      selectMode: false,
+      selectedPaths: new Set(),
+      query: ''
+    };
+    $('#fpSearchIn').value = '';
+    $('#folderModal').hidden = false;
+    renderFolderBrowser();
+  }
+
+  function closeFolderBrowser() {
+    S.folderView = null;
+    $('#folderModal').hidden = true;
+    $('#fpBody').innerHTML = '';
+    $('#fpSelBar').hidden = true;
+  }
+
+  function stepFolderBack() {
+    if (!S.folderView) { closeFolderBrowser(); return; }
+    if (S.folderView.selectMode) {
+      S.folderView.selectMode = false;
+      S.folderView.selectedPaths.clear();
+      renderFolderBrowser();
+      return;
+    }
+    if (S.folderView.path.length > 0) {
+      S.folderView.path.pop();
+      S.folderView.query = '';
+      $('#fpSearchIn').value = '';
+      renderFolderBrowser();
+      return;
+    }
+    closeFolderBrowser();
+  }
+
+  $('#fpBack').onclick = stepFolderBack;
+  $('#fpSearchIn').oninput = () => {
+    if (!S.folderView) return;
+    S.folderView.query = ($('#fpSearchIn').value || '').trim().toLowerCase();
+    renderFolderBrowser();
+  };
+  $('#fpSelectToggle').onclick = () => {
+    if (!S.folderView) return;
+    S.folderView.selectMode = !S.folderView.selectMode;
+    S.folderView.selectedPaths.clear();
+    renderFolderBrowser();
+  };
+  $('#fpDownloadAll').onclick = async () => {
+    if (!S.folderView) return;
+    const fv = S.folderView;
+    const prefix = fv.path.length ? fv.path.join('/') + '/' : '';
+    const targets = (fv.msg.entries || []).filter(en => !prefix || (en.path || '').startsWith(prefix));
+    if (!targets.length) return toast('当前目录没有文件');
+    if (targets.length > 5 && !confirm(`确定依次下载当前目录下的全部 ${targets.length} 个文件？`)) return;
+    toast(`开始下载 ${targets.length} 个文件…`);
+    for (const en of targets) {
+      await triggerDownload(entryToPseudoMsg(fv.msg, en), { openAfter: false });
+    }
+  };
+
+  function getFolderLevelItems(fv) {
+    const entries = fv.msg.entries || [];
+    const prefix = fv.path.length ? fv.path.join('/') + '/' : '';
+    const q = fv.query;
+
+    if (q) {
+      const files = entries.filter(en => {
+        if (prefix && !(en.path || '').startsWith(prefix)) return false;
+        return (en.name || '').toLowerCase().includes(q) || (en.path || '').toLowerCase().includes(q);
+      });
+      return { dirs: [], files };
+    }
+
+    const dirMap = new Map();
+    const files = [];
+    for (const en of entries) {
+      const p = String(en.path || en.name || '').replace(/^\/+/, '');
+      if (prefix && !p.startsWith(prefix)) continue;
+      const rel = prefix ? p.slice(prefix.length) : p;
+      const slash = rel.indexOf('/');
+      if (slash > 0) {
+        const dname = rel.slice(0, slash);
+        const cur = dirMap.get(dname) || { name: dname, count: 0, size: 0 };
+        cur.count += 1;
+        cur.size += en.size || 0;
+        dirMap.set(dname, cur);
+      } else if (rel) {
+        files.push(en);
+      }
+    }
+    const dirs = [...dirMap.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    files.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh-CN'));
+    return { dirs, files };
+  }
+
+  function renderFolderBrowser() {
+    const fv = S.folderView;
+    if (!fv) return;
+    const m = fv.msg;
+    const { dirs, files } = getFolderLevelItems(fv);
+
+    $('#fpTitle').textContent = m.folderName || m.fileName || '文件夹';
+    $('#fpSub').textContent = `${m.fileCount || (m.entries?.length || 0)} 个文件 · ${fmtSize(m.fileSize || 0)}`;
+    $('#fpSelectToggle').textContent = fv.selectMode ? '取消多选' : '多选';
+    $('#fpSelBar').hidden = !fv.selectMode;
+
+    // Breadcrumbs
+    const crumbs = [
+      `<button type="button" class="fp-crumb${fv.path.length === 0 ? ' on' : ''}" data-cidx="-1">${esc(m.folderName || '根目录')}</button>`
+    ];
+    fv.path.forEach((seg, idx) => {
+      crumbs.push('<span class="fp-crumb-sep">/</span>');
+      crumbs.push(`<button type="button" class="fp-crumb${idx === fv.path.length - 1 ? ' on' : ''}" data-cidx="${idx}">${esc(seg)}</button>`);
+    });
+    $('#fpCrumbs').innerHTML = crumbs.join('');
+    $('#fpCrumbs').querySelectorAll('[data-cidx]').forEach(btn => {
+      btn.onclick = () => {
+        const idx = Number(btn.dataset.cidx);
+        fv.path = idx < 0 ? [] : fv.path.slice(0, idx + 1);
+        fv.selectedPaths.clear();
+        renderFolderBrowser();
+      };
+    });
+
+    const body = $('#fpBody');
+    if (!dirs.length && !files.length) {
+      body.innerHTML = `<div class="fp-card"><div class="pd-empty-card"><h3>空文件夹</h3><p>${fv.query ? '没有匹配的文件' : '此目录下暂无文件'}</p></div></div>`;
+    } else {
+      const dirHtml = dirs.map(d => `
+        <button type="button" class="fp-row fp-dir-row" data-sub="${esc(d.name)}">
+          <div class="fp-ico folder"><svg class="i sm"><use href="#i-folder"/></svg></div>
+          <div class="fp-row-body">
+            <div class="fp-row-name">${esc(d.name)}</div>
+            <div class="fp-row-meta">${d.count} 个文件 · ${fmtSize(d.size)}</div>
+          </div>
+          <span class="fp-chev">›</span>
+        </button>
+      `).join('');
+
+      const fileHtml = files.map(en => {
+        const pm = entryToPseudoMsg(m, en);
+        const ext = extOf(pm.fileName);
+        const col = COLOR[ext] || '#6E6C67';
+        const isDone = !!S.dlMap[pm.id];
+        const isLive = S.dlLive.has(pm.id);
+        const checked = fv.selectedPaths.has(en.path);
+        const subDir = fv.query && en.path && en.path.includes('/') ? en.path.slice(0, en.path.lastIndexOf('/')) + ' · ' : '';
+        const statusTxt = isLive ? '下载中…' : isDone ? '<span class="dl-ok">✓ 已下载</span>' : '点击预览';
+        return `
+          <div class="fp-row fp-file-row${checked ? ' selected' : ''}" data-fp-path="${esc(en.path)}" data-fp-eid="${esc(pm.id)}">
+            ${fv.selectMode ? `<span class="fp-chk${checked ? ' on' : ''}"><svg class="i xs"><use href="#i-check"/></svg></span>` : ''}
+            <div class="fico fp-ext-ico" style="--c:${col}">${esc(ext)}</div>
+            <div class="fp-row-body">
+              <div class="fp-row-name">${esc(pm.fileName)}</div>
+              <div class="fp-row-meta">${esc(subDir)}${fmtSize(pm.fileSize)} · ${statusTxt}</div>
+              ${dlProgressHtml(pm)}
+            </div>
+            ${fv.selectMode ? '' : `
+              <div class="file-acts">
+                <button class="fbtn${isDone ? ' ok-btn' : ''}" type="button" data-fp-open="${esc(en.path)}" title="用其他应用打开">
+                  <svg class="i sm"><use href="#i-open"/></svg>
+                </button>
+                <button class="fbtn" type="button" data-fp-dl="${esc(en.path)}" title="下载此文件">
+                  <svg class="i sm"><use href="#i-dl"/></svg>
+                </button>
+              </div>
+            `}
+          </div>
+        `;
+      }).join('');
+
+      body.innerHTML = `<div class="fp-card">${dirHtml}${fileHtml}</div>`;
+    }
+
+    body.querySelectorAll('[data-sub]').forEach(btn => {
+      btn.onclick = () => {
+        fv.path.push(btn.dataset.sub);
+        fv.selectedPaths.clear();
+        renderFolderBrowser();
+      };
+    });
+
+    const entryByPath = new Map((m.entries || []).map(en => [en.path, en]));
+    body.querySelectorAll('.fp-file-row').forEach(row => {
+      const p = row.dataset.fpPath;
+      const en = entryByPath.get(p);
+      if (!en) return;
+      row.onclick = (e) => {
+        if (e.target.closest('button')) return;
+        if (fv.selectMode) {
+          if (fv.selectedPaths.has(p)) fv.selectedPaths.delete(p);
+          else fv.selectedPaths.add(p);
+          renderFolderBrowser();
+          return;
+        }
+        openFilePreview(entryToPseudoMsg(m, en));
+      };
+    });
+    body.querySelectorAll('[data-fp-dl]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const en = entryByPath.get(btn.dataset.fpDl);
+        if (en) triggerDownload(entryToPseudoMsg(m, en), { openAfter: false });
+      };
+    });
+    body.querySelectorAll('[data-fp-open]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const en = entryByPath.get(btn.dataset.fpOpen);
+        if (en) openWithOtherApp(entryToPseudoMsg(m, en));
+      };
+    });
+
+    if (fv.selectMode) {
+      const cnt = fv.selectedPaths.size;
+      $('#fpSelCount').textContent = `已选 ${cnt} 项`;
+      $('#fpSelDownload').disabled = cnt === 0;
+      $('#fpSelAll').textContent = (files.length && files.every(f => fv.selectedPaths.has(f.path))) ? '取消全选' : '全选本层';
+      $('#fpSelAll').onclick = () => {
+        const allIn = files.length && files.every(f => fv.selectedPaths.has(f.path));
+        if (allIn) files.forEach(f => fv.selectedPaths.delete(f.path));
+        else files.forEach(f => fv.selectedPaths.add(f.path));
+        renderFolderBrowser();
+      };
+      $('#fpSelDownload').onclick = async () => {
+        const picks = [...fv.selectedPaths].map(p => entryByPath.get(p)).filter(Boolean);
+        if (!picks.length) return;
+        toast(`开始下载所选 ${picks.length} 个文件…`);
+        fv.selectMode = false;
+        fv.selectedPaths.clear();
+        renderFolderBrowser();
+        for (const en of picks) {
+          await triggerDownload(entryToPseudoMsg(m, en), { openAfter: false });
+        }
+      };
     }
   }
 
@@ -1675,6 +1962,21 @@
         <div class="bubble-wrap">
           <div class="bubble">${linkify(m.text)}</div>
           <button class="copy-btn" data-copy="${m.id}" title="复制"><svg class="i xs"><use href="#i-copy"/></svg></button>
+        </div>
+      </div>`;
+    }
+
+    if (m.type === 'folder') {
+      const cnt = m.fileCount || (m.entries?.length || 0);
+      return `<div class="${cls}" data-mid="${m.id}">
+        ${chk}${meta}
+        <div class="file folder-card clickable" data-folder="${m.id}">
+          <div class="fico folder-ico"><svg class="i"><use href="#i-folder"/></svg></div>
+          <div class="fbody">
+            <div class="fname">${esc(m.folderName || m.fileName || '文件夹')}</div>
+            <div class="fmeta">${cnt} 个文件 · ${fmtSize(m.fileSize || 0)} · 点击浏览文件夹</div>
+          </div>
+          <span class="folder-chev">›</span>
         </div>
       </div>`;
     }
@@ -1760,11 +2062,14 @@
   }
 
   function renderUpload(up) {
-    const ext = extOf(up.name);
+    const ext = up.isFolder ? '' : extOf(up.name);
+    const ico = up.isFolder
+      ? `<div class="fico folder-ico"><svg class="i"><use href="#i-folder"/></svg></div>`
+      : `<div class="fico" style="--c:${COLOR[ext] || '#d97757'}">${esc(ext)}</div>`;
     return `<div class="msg mine" data-up="${up.key}">
       <div class="msg-meta"><span class="dev">本机</span><span>${up.error ? '上传失败' : '云直传中'}</span></div>
       <div class="file">
-        <div class="fico" style="--c:${COLOR[ext] || '#d97757'}">${esc(ext)}</div>
+        ${ico}
         <div class="fbody">
           <div class="fname">${esc(up.name)}</div>
           <div class="fmeta">${fmtSize(up.size)}</div>
@@ -1857,6 +2162,13 @@
         e.stopPropagation();
         const m = msgMap.get(btn.dataset.open);
         if (m) openWithOtherApp(m);
+      };
+    });
+    $('#streamIn').querySelectorAll('[data-folder]').forEach(card => {
+      card.onclick = () => {
+        if (S.selectMode) return;
+        const m = msgMap.get(card.dataset.folder);
+        if (m) openFolderBrowser(m);
       };
     });
     $('#streamIn').querySelectorAll('[data-preview]').forEach(card => {
@@ -2021,15 +2333,21 @@
     const meta = S.threads.get(tid);
     if (meta) {
       if (meta.autoTitle) {
-        const rawTitle = msg.type === 'text' ? msg.text.replace(/\s+/g, ' ').trim() : (msg.fileName || meta.title);
+        const rawTitle = msg.type === 'text'
+          ? msg.text.replace(/\s+/g, ' ').trim()
+          : (msg.folderName || msg.fileName || meta.title);
         if (rawTitle) meta.title = rawTitle.slice(0, 18) + (rawTitle.length > 18 ? '…' : '');
         meta.autoTitle = false;
       }
       meta.updatedAt = msg.createdAt;
       meta.msgCount = S.messages.get(tid).size;
-      meta.preview = msg.type === 'text' ? msg.text.replace(/\s+/g, ' ').slice(0, 48) : `[文件] ${msg.fileName}`;
+      meta.preview = msg.type === 'text'
+        ? msg.text.replace(/\s+/g, ' ').slice(0, 48)
+        : msg.type === 'folder'
+          ? `[文件夹] ${msg.folderName} (${msg.fileCount || 0} 个文件)`
+          : `[文件] ${msg.fileName}`;
       if (fileBytes > 0) {
-        meta.fileCount = (meta.fileCount || 0) + 1;
+        meta.fileCount = (meta.fileCount || 0) + (msg.type === 'folder' ? (msg.fileCount || 1) : 1);
         meta.totalBytes = (meta.totalBytes || 0) + fileBytes;
       }
       S.readMap[tid] = msg.createdAt;
@@ -2163,6 +2481,151 @@
     }
   }
 
+  async function uploadFolder(folderName, items) {
+    const cleanItems = (items || []).filter(it => it && it.file && !/(^|\/)(\.DS_Store|Thumbs\.db|desktop\.ini)$/i.test(it.path || it.file.name || ''));
+    if (!cleanItems.length) {
+      toast('文件夹为空，没有可上传的文件');
+      return;
+    }
+    const inGhost = S.ghostMode;
+    if (!inGhost && !S.activeId) await createThread();
+    const tid = inGhost ? '__ghost__' : S.activeId;
+
+    const totalBytes = cleanItems.reduce((n, it) => n + (it.file.size || 0), 0);
+    const up = {
+      key: 'u_' + (++uploadSeq),
+      tid,
+      name: folderName || '文件夹',
+      size: totalBytes,
+      pct: 0,
+      speed: '',
+      stage: `上传文件夹 0/${cleanItems.length}`,
+      error: null,
+      isFolder: true
+    };
+    S.uploads.push(up);
+    renderMain();
+    requestAnimationFrame(scrollBottom);
+
+    try {
+      const uploadedEntries = [];
+      let doneBytes = 0;
+      const started = performance.now();
+
+      for (let i = 0; i < cleanItems.length; i++) {
+        const { file, path } = cleanItems[i];
+        const fid = 'f_' + Date.now().toString(36) + '_' + randId(6);
+        const fileKey = inGhost ? `ephemeral/files/${fid}` : `files/${fid}`;
+        const mime = file.type || 'application/octet-stream';
+        const uploadMime = (/\.(apk|ipa)$/i.test(file.name || '') || /package-archive/i.test(mime))
+          ? 'application/octet-stream'
+          : mime;
+
+        up.stage = `上传 ${i + 1}/${cleanItems.length} · ${file.name}`;
+        patchUpload(up);
+
+        let thumbKey = null;
+        if (IMG_RE.test(mime) && file.size > 100 * 1024) {
+          const thumb = await makeThumbnail(file);
+          if (thumb) {
+            thumbKey = inGhost ? `ephemeral/thumbs/${fid}.jpg` : `thumbs/${fid}.jpg`;
+            await S.client.putBlob(thumbKey, thumb.blob, { contentType: 'image/jpeg' });
+          }
+        }
+
+        await S.client.putBlob(fileKey, file, {
+          contentType: uploadMime,
+          onProgress: (loaded) => {
+            const cur = doneBytes + loaded;
+            up.pct = Math.min(99, Math.round((cur / Math.max(1, totalBytes)) * 100));
+            up.speed = fmtSpeed(cur, performance.now() - started);
+            patchUpload(up);
+          }
+        });
+        doneBytes += file.size || 0;
+        up.pct = Math.min(99, Math.round((doneBytes / Math.max(1, totalBytes)) * 100));
+        patchUpload(up);
+
+        uploadedEntries.push({
+          path: (path || file.name || 'file').replace(/^\/+/, ''),
+          name: file.name || 'file',
+          size: file.size || 0,
+          mime,
+          fileKey,
+          thumbKey
+        });
+      }
+
+      up.pct = 100;
+      patchUpload(up);
+
+      const msg = {
+        id: (inGhost ? 'g_' : 'm_') + randId(8),
+        threadId: tid,
+        type: 'folder',
+        folderName: folderName || '文件夹',
+        fileName: folderName || '文件夹',
+        fileCount: uploadedEntries.length,
+        fileSize: totalBytes,
+        entries: uploadedEntries,
+        deviceId: S.device.id,
+        deviceName: S.device.name,
+        deviceKind: S.device.kind,
+        createdAt: Date.now()
+      };
+      S.uploads = S.uploads.filter(u => u !== up);
+      if (inGhost) {
+        S.ghostMsgs.set(msg.id, msg);
+        renderMain();
+        requestAnimationFrame(scrollBottom);
+        const key = `ephemeral/msgs/${String(msg.createdAt).padStart(15, '0')}-${msg.id}.json`;
+        await S.client.putJson(key, msg);
+        S.ghostEtagMap.set(key, 'local_' + msg.id);
+      } else {
+        await appendMessage(tid, msg, totalBytes);
+        await syncFilesStats();
+        renderAside();
+      }
+      toast(`文件夹已上传（共 ${uploadedEntries.length} 个文件）`);
+    } catch (err) {
+      up.error = err.message || '文件夹上传失败';
+      patchUpload(up);
+      toast('文件夹上传失败：' + up.error);
+    }
+  }
+
+  function readAllDirEntries(dirEntry) {
+    return new Promise((resolve, reject) => {
+      const reader = dirEntry.createReader();
+      const all = [];
+      const pump = () => {
+        reader.readEntries((batch) => {
+          if (!batch || !batch.length) resolve(all);
+          else { all.push(...batch); pump(); }
+        }, reject);
+      };
+      pump();
+    });
+  }
+
+  async function walkFsEntry(entry, prefix = '') {
+    if (entry.isFile) {
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      return [{ file, path: prefix ? `${prefix}/${entry.name}` : entry.name }];
+    }
+    if (entry.isDirectory) {
+      const kids = await readAllDirEntries(entry);
+      const out = [];
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+      for (const k of kids) {
+        const sub = await walkFsEntry(k, nextPrefix);
+        out.push(...sub);
+      }
+      return out;
+    }
+    return [];
+  }
+
   /* ============================== Paste, Clipboard, Drag ============================== */
   document.addEventListener('paste', (e) => {
     if ($('#app').hidden) return;
@@ -2200,7 +2663,27 @@
     if (files.length) uploadFiles(files);
   });
   $('#btnFile').onclick = () => { const p = $('#filePicker'); p.accept = ''; p.click(); };
+  $('#btnFolder').onclick = () => { $('#folderPicker').click(); };
   $('#btnImg').onclick = () => { const p = $('#filePicker'); p.accept = 'image/*,video/*'; p.click(); };
+  $('#folderPicker').addEventListener('change', (e) => {
+    const list = [...(e.target.files || [])];
+    e.target.value = '';
+    if (!list.length) return;
+    const groups = new Map();
+    for (const f of list) {
+      const rel = f.webkitRelativePath || f.name;
+      const slash = rel.indexOf('/');
+      const root = slash > 0 ? rel.slice(0, slash) : '文件夹';
+      const inner = slash > 0 ? rel.slice(slash + 1) : f.name;
+      if (!groups.has(root)) groups.set(root, []);
+      groups.get(root).push({ file: f, path: inner });
+    }
+    (async () => {
+      for (const [folderName, items] of groups.entries()) {
+        await uploadFolder(folderName, items);
+      }
+    })();
+  });
 
   let dragDepth = 0;
   ['dragenter', 'dragover'].forEach(ev => document.addEventListener(ev, (e) => {
@@ -2220,6 +2703,39 @@
     e.preventDefault();
     dragDepth = 0;
     $('#drop').classList.remove('on');
+
+    // Capture webkitGetAsEntry synchronously BEFORE any await so directories are preserved!
+    const dtItems = [...(e.dataTransfer?.items || [])];
+    const fsEntries = dtItems
+      .map(it => (typeof it.webkitGetAsEntry === 'function' ? it.webkitGetAsEntry() : null))
+      .filter(Boolean);
+
+    if (fsEntries.length && fsEntries.some(en => en.isDirectory)) {
+      const looseFiles = [];
+      for (const en of fsEntries) {
+        if (en.isDirectory) {
+          try {
+            const kids = await readAllDirEntries(en);
+            const collected = [];
+            for (const k of kids) {
+              const sub = await walkFsEntry(k, '');
+              collected.push(...sub);
+            }
+            await uploadFolder(en.name, collected);
+          } catch (err) {
+            toast('读取文件夹失败：' + (err.message || err));
+          }
+        } else if (en.isFile) {
+          try {
+            const f = await new Promise((res, rej) => en.file(res, rej));
+            if (f) looseFiles.push(f);
+          } catch {}
+        }
+      }
+      if (looseFiles.length) await uploadFiles(looseFiles);
+      return;
+    }
+
     if (e.dataTransfer?.files?.length) {
       uploadFiles([...e.dataTransfer.files]);
       return;

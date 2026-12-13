@@ -28,8 +28,9 @@ jobs:
 
       - name: Prepare Capacitor Android project
         run: |
-          mkdir -p /tmp/cap-build/www/icons
-          cp index.html tokens.css app.css qr.js jsqr.js cos.js app.js manifest.json /tmp/cap-build/www/
+          mkdir -p /tmp/cap-build/www/icons /tmp/cap-build/www/vendor
+          cp index.html tokens.css app.css qr.js jsqr.js cos.js doc-preview.js app.js manifest.json /tmp/cap-build/www/
+          cp -r vendor/* /tmp/cap-build/www/vendor/
           cp icons/icon.svg icons/icon-192.png icons/icon-512.png /tmp/cap-build/www/icons/
           cd /tmp/cap-build
           npm init -y
