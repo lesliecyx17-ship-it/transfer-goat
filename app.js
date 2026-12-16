@@ -255,8 +255,13 @@
   $('#btnSpPair').onclick = () => openPairModal();
   if (window.GoatDesktop && typeof window.GoatDesktop.getDownloadDir === 'function') {
     $('#desktopDlSec').hidden = false;
+    $('#btnRailDlDir').hidden = false;
     const refreshDlDir = async () => {
-      try { $('#desktopDlPath').textContent = await window.GoatDesktop.getDownloadDir(); } catch {}
+      try {
+        const dir = await window.GoatDesktop.getDownloadDir();
+        $('#desktopDlPath').textContent = dir;
+        $('#btnRailDlDir').title = '打开下载目录：' + dir;
+      } catch {}
     };
     refreshDlDir();
     $('#btnPickDlDir').onclick = async () => {
@@ -264,15 +269,18 @@
         const next = await window.GoatDesktop.pickDownloadDir();
         if (next) {
           $('#desktopDlPath').textContent = next;
+          $('#btnRailDlDir').title = '打开下载目录：' + next;
           toast('下载目录已更新');
         }
       } catch (err) {
         toast('设置失败：' + (err.message || err));
       }
     };
-    $('#btnOpenDlDir').onclick = () => {
+    const openDlDir = () => {
       try { window.GoatDesktop.openDownloadDir(); } catch {}
     };
+    $('#btnOpenDlDir').onclick = openDlDir;
+    $('#btnRailDlDir').onclick = openDlDir;
   }
   document.querySelectorAll('#mobileTabCapsule .pd-tab-item').forEach(btn => {
     btn.onclick = () => setMobileTab(btn.dataset.mtab);

@@ -81,6 +81,7 @@ a{color:inherit;text-decoration:none}
 /* Left Rail (Desktop permanent / Mobile swipe-out rounded drawer) */
 .rail{background:var(--pd-canvas);display:flex;flex-direction:column;min-height:0;border-right:var(--pd-hairline-w) solid var(--pd-hairline-soft);position:relative}
 .rail-head{display:flex;align-items:center;justify-content:space-between;padding:calc(18px + env(safe-area-inset-top)) 18px 10px}
+.rail-head-acts{display:flex;align-items:center;gap:6px}
 .brand-word{font-size:24px;font-weight:600;letter-spacing:-.01em;color:var(--txt)}
 
 .rail-nav{display:flex;flex-direction:column;gap:2px;padding:6px 12px 10px}
