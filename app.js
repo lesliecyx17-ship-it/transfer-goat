@@ -292,7 +292,7 @@
     document.addEventListener('touchstart', (e) => {
       if (!isMob() || $('#app').hidden || e.touches.length !== 1) return;
       if (!$('#pairModal').hidden || !$('#scanModal').hidden || !$('#lightbox').hidden || !$('#previewModal').hidden
-        || !$('#folderModal').hidden || !$('#threadMenu').hidden || $('#aside').classList.contains('open') || S.selectMode) return;
+        || !$('#folderModal').hidden || !$('#shareTargetModal').hidden || !$('#threadMenu').hidden || $('#aside').classList.contains('open') || S.selectMode) return;
       const t = e.touches[0];
       const open = document.body.classList.contains('drawer-open');
       if (!open) {
@@ -853,16 +853,29 @@
     return [];
   }
 
+  function activeFailedUploads() {
+    const tid = S.ghostMode ? '__ghost__' : S.activeId;
+    if (!tid) return [];
+    return S.uploads.filter(u => u.error && u.tid === tid);
+  }
+
+  function currentSelectableIds() {
+    return [
+      ...currentStreamMessages().map(m => m.id),
+      ...activeFailedUploads().map(u => 'up:' + u.key)
+    ];
+  }
+
   function updateSelectBar() {
     const on = S.selectMode;
     document.body.classList.toggle('select-mode', on);
     $('#composerPill').hidden = on;
     $('#selectBar').hidden = !on;
     if (!on) return;
-    const all = currentStreamMessages();
+    const allIds = currentSelectableIds();
     const n = S.selectedIds.size;
     $('#selCount').textContent = `已选 ${n} 条`;
-    $('#btnSelAll').textContent = (all.length > 0 && n === all.length) ? '取消全选' : '全选';
+    $('#btnSelAll').textContent = (allIds.length > 0 && n === allIds.length) ? '取消全选' : '全选';
     const delBtn = $('#btnSelDelete');
     delBtn.disabled = n === 0;
     delBtn.querySelector('span').textContent = n > 0 ? `删除 (${n})` : '删除';
@@ -870,7 +883,7 @@
 
   let selectEnteredAt = 0;
   function enterSelectMode(initialMid) {
-    if (!currentStreamMessages().length) return;
+    if (!currentSelectableIds().length) return;
     S.selectMode = true;
     selectEnteredAt = Date.now();
     S.selectedIds.clear();
@@ -891,7 +904,8 @@
     if (!mid) return;
     if (S.selectedIds.has(mid)) S.selectedIds.delete(mid);
     else S.selectedIds.add(mid);
-    const el = document.querySelector(`#streamIn .msg[data-mid="${mid}"]`);
+    const safeMid = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(mid) : mid.replace(/"/g, '\\"');
+    const el = document.querySelector(`#streamIn .msg[data-mid="${safeMid}"]`);
     if (el) el.classList.toggle('selected', S.selectedIds.has(mid));
     updateSelectBar();
   }
@@ -902,15 +916,36 @@
     const inGhost = S.ghostMode;
     const tid = S.activeId;
     const map = inGhost ? S.ghostMsgs : (tid ? S.messages.get(tid) : null);
-    if (!map) return;
 
-    const targets = ids.map(id => map.get(id)).filter(Boolean);
-    if (!targets.length) return;
+    const upKeys = new Set(ids.filter(id => id.startsWith('up:')).map(id => id.slice(3)));
+    const msgIds = ids.filter(id => !id.startsWith('up:'));
+
+    // Only local failed upload cards selected: remove immediately with no COS call needed
+    if (msgIds.length === 0 && upKeys.size > 0) {
+      const before = S.uploads.length;
+      S.uploads = S.uploads.filter(u => !upKeys.has(u.key));
+      const removed = before - S.uploads.length;
+      S.selectMode = false;
+      S.selectedIds.clear();
+      renderMain();
+      toast(`已移除 ${removed} 个未发出的文件`);
+      return;
+    }
+
+    if (!map) return;
+    const targets = msgIds.map(id => map.get(id)).filter(Boolean);
+    if (!targets.length && !upKeys.size) return;
+
+    const totalCount = targets.length + upKeys.size;
     const fileCnt = targets.reduce((n, m) => n + (m.type === 'folder' ? (m.entries?.length || m.fileCount || 0) : (m.fileKey ? 1 : 0)), 0);
     const tip = fileCnt > 0
-      ? `确定删除选中的 ${targets.length} 条消息？\n其中包含 ${fileCnt} 个云端文件，将一并从云端彻底清除。`
-      : `确定删除选中的 ${targets.length} 条消息？`;
+      ? `确定删除选中的 ${totalCount} 条消息？\n其中包含 ${fileCnt} 个云端文件，将一并从云端彻底清除。`
+      : `确定删除选中的 ${totalCount} 条消息？`;
     if (!confirm(tip)) return;
+
+    if (upKeys.size) {
+      S.uploads = S.uploads.filter(u => !upKeys.has(u.key));
+    }
 
     const keys = [];
     for (const m of targets) {
@@ -941,10 +976,14 @@
       const rest = threadMessages(tid);
       const last = rest[rest.length - 1];
       meta.msgCount = rest.length;
-      meta.fileCount = rest.filter(m => !!m.fileKey).length;
+      meta.fileCount = rest.reduce((n, m) => n + (m.type === 'folder' ? (m.fileCount || m.entries?.length || 0) : (m.fileKey ? 1 : 0)), 0);
       meta.totalBytes = rest.reduce((n, m) => n + (m.fileSize || 0), 0);
       meta.preview = last
-        ? (last.type === 'text' ? (last.text || '').replace(/\s+/g, ' ').slice(0, 48) : `[文件] ${last.fileName}`)
+        ? (last.type === 'text'
+          ? (last.text || '').replace(/\s+/g, ' ').slice(0, 48)
+          : last.type === 'folder'
+            ? `[文件夹] ${last.folderName} (${last.fileCount || 0} 个文件)`
+            : `[文件] ${last.fileName}`)
         : '空对话';
       if (last) meta.updatedAt = last.createdAt;
       updatedMeta = meta;
@@ -956,12 +995,12 @@
     renderMain();
 
     try {
-      await S.client.deleteMany(keys);
+      if (keys.length) await S.client.deleteMany(keys);
       if (updatedMeta) await S.client.putJson(`threads/${tid}/meta.json`, updatedMeta);
       if (fileCnt > 0) await syncFilesStats();
       saveLocalCache();
       renderAside();
-      toast(`已删除 ${targets.length} 条消息`);
+      toast(`已删除 ${totalCount} 条消息`);
     } catch (err) {
       toast('部分消息清理失败：' + err.message);
     }
@@ -969,10 +1008,10 @@
 
   $('#btnSelCancel').onclick = exitSelectMode;
   $('#btnSelAll').onclick = () => {
-    const all = currentStreamMessages();
-    if (!all.length) return;
-    if (S.selectedIds.size === all.length) S.selectedIds.clear();
-    else all.forEach(m => S.selectedIds.add(m.id));
+    const allIds = currentSelectableIds();
+    if (!allIds.length) return;
+    if (S.selectedIds.size === allIds.length) S.selectedIds.clear();
+    else allIds.forEach(id => S.selectedIds.add(id));
     document.querySelectorAll('#streamIn .msg[data-mid]').forEach(el => {
       el.classList.toggle('selected', S.selectedIds.has(el.dataset.mid));
     });
@@ -1275,6 +1314,7 @@
 
   window.addEventListener('popstate', () => {
     if (S.selectMode) { exitSelectMode(); return; }
+    if (!$('#shareTargetModal').hidden) { $('#stCancel').click(); return; }
     if (!$('#previewModal').hidden) { closePreview(); return; }
     if (!$('#folderModal').hidden) { stepFolderBack(); return; }
     if (!$('#threadMenu').hidden) { closeThreadMenu(); return; }
@@ -1288,6 +1328,7 @@
   window.__arcHandleBack = () => {
     try {
       if (S.selectMode) { exitSelectMode(); return true; }
+      if (!$('#shareTargetModal').hidden) { $('#stCancel').click(); return true; }
       if (!$('#previewModal').hidden) { closePreview(); return true; }
       if (!$('#folderModal').hidden) { stepFolderBack(); return true; }
       if (!$('#threadMenu').hidden) { closeThreadMenu(); return true; }
@@ -1314,7 +1355,8 @@
     $('#tmTitle').textContent = t.title;
     $('#tmPinTxt').textContent = t.pinned ? '取消置顶' : '置顶对话';
     $('#tmArchiveTxt').textContent = t.archived ? '取消归档' : '归档对话';
-    $('#tmSelect').hidden = !(tid === S.activeId && threadMessages(tid).length > 0);
+    const hasFailedUps = S.uploads.some(u => u.error && u.tid === tid);
+    $('#tmSelect').hidden = !(tid === S.activeId && (threadMessages(tid).length > 0 || hasFailedUps));
     $('#threadMenu').hidden = false;
     if (navigator.vibrate) try { navigator.vibrate(12); } catch {}
   }
@@ -2066,8 +2108,17 @@
     const ico = up.isFolder
       ? `<div class="fico folder-ico"><svg class="i"><use href="#i-folder"/></svg></div>`
       : `<div class="fico" style="--c:${COLOR[ext] || '#d97757'}">${esc(ext)}</div>`;
-    return `<div class="msg mine" data-up="${up.key}">
-      <div class="msg-meta"><span class="dev">本机</span><span>${up.error ? '上传失败' : '云直传中'}</span></div>
+    const isErr = !!up.error;
+    const mid = 'up:' + up.key;
+    const sel = isErr && S.selectMode && S.selectedIds.has(mid);
+    const cls = `msg mine${isErr ? ' up-failed' : ''}${sel ? ' selected' : ''}`;
+    const midAttr = isErr ? ` data-mid="${esc(mid)}"` : '';
+    const chk = isErr ? `<span class="sel-chk" aria-hidden="true"><svg class="i xs"><use href="#i-check"/></svg></span>` : '';
+    const delAct = isErr
+      ? `<div class="file-acts"><button class="fbtn danger-btn" type="button" data-del-up="${esc(up.key)}" title="移除未发出的文件"><svg class="i sm"><use href="#i-trash"/></svg></button></div>`
+      : '';
+    return `<div class="${cls}" data-up="${esc(up.key)}"${midAttr}>
+      ${chk}<div class="msg-meta"><span class="dev">本机</span><span>${isErr ? '上传失败' : '云直传中'}</span></div>
       <div class="file">
         ${ico}
         <div class="fbody">
@@ -2075,9 +2126,10 @@
           <div class="fmeta">${fmtSize(up.size)}</div>
           <div class="prog">
             <div class="bar"><div class="bar-fill" style="width:${up.pct}%"></div></div>
-            <div class="up-text">${up.error ? esc(up.error) : `${up.stage || '上传中'} ${up.pct}%${up.speed ? ' · ' + up.speed : ''}`}</div>
+            <div class="up-text">${isErr ? esc(up.error) : `${up.stage || '上传中'} ${up.pct}%${up.speed ? ' · ' + up.speed : ''}`}</div>
           </div>
         </div>
+        ${delAct}
       </div>
     </div>`;
   }
@@ -2145,6 +2197,15 @@
     html += activeUps.map(renderUpload).join('');
     $('#streamIn').innerHTML = html || `<div style="text-align:center;color:var(--txt-3);font-size:13px;padding:56px 0">输入文字，或点下方 + 发送图片和文件</div>`;
 
+    $('#streamIn').querySelectorAll('[data-del-up]').forEach(btn => {
+      btn.onclick = (e) => {
+        if (S.selectMode) return;
+        e.stopPropagation();
+        S.uploads = S.uploads.filter(u => u.key !== btn.dataset.delUp);
+        renderMain();
+        toast('已移除未发出的文件');
+      };
+    });
     $('#streamIn').querySelectorAll('[data-copy]').forEach(btn => {
       btn.onclick = () => { if (S.selectMode) return; const m = msgMap.get(btn.dataset.copy); if (m) copyText(m.text, '已复制文字'); };
     });
@@ -2475,7 +2536,7 @@
         }
       } catch (err) {
         up.error = err.message || '上传失败';
-        patchUpload(up);
+        renderMain();
         toast('上传失败：' + up.error);
       }
     }
@@ -2589,7 +2650,7 @@
       toast(`文件夹已上传（共 ${uploadedEntries.length} 个文件）`);
     } catch (err) {
       up.error = err.message || '文件夹上传失败';
-      patchUpload(up);
+      renderMain();
       toast('文件夹上传失败：' + up.error);
     }
   }
@@ -2958,6 +3019,130 @@
     if (res.outcome === 'accepted') toast('正在安装为桌面 / 手机 App');
   };
 
+  /* ============================== System Share Target Thread Picker ============================== */
+  function pickShareTarget(summaryText) {
+    return new Promise((resolve) => {
+      setDrawer(false);
+      toggleAside(false);
+      if (!$('#folderModal').hidden) closeFolderBrowser();
+      if (!$('#previewModal').hidden) closePreview();
+      exitSelectMode();
+
+      const ov = $('#shareTargetModal');
+      const listEl = $('#stList');
+      const searchIn = $('#stSearchIn');
+      $('#stSummary').textContent = summaryText || '选择要发送的目标对话';
+      searchIn.value = '';
+
+      const allThreads = [...S.threads.values()].filter(t => !t.archived);
+      $('#stSearchWrap').hidden = allThreads.length < 4;
+
+      const done = (val) => {
+        ov.hidden = true;
+        $('#stCancel').onclick = null;
+        ov.onclick = null;
+        searchIn.oninput = null;
+        listEl.innerHTML = '';
+        resolve(val);
+      };
+
+      const renderList = () => {
+        const q = (searchIn.value || '').trim().toLowerCase();
+        const threads = allThreads
+          .filter(t => !q || (t.title || '').toLowerCase().includes(q) || (t.preview || '').toLowerCase().includes(q))
+          .sort((a, b) => {
+            const aCur = !S.ghostMode && a.id === S.activeId ? 1 : 0;
+            const bCur = !S.ghostMode && b.id === S.activeId ? 1 : 0;
+            if (aCur !== bCur) return bCur - aCur;
+            if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+            return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+          });
+
+        let html = '';
+        if (!q || '新建对话'.includes(q)) {
+          html += `<button type="button" class="st-row" data-st-mode="new">
+            <span class="st-ico sage"><svg class="i sm"><use href="#i-plus"/></svg></span>
+            <span class="st-body">
+              <span class="st-title"><span>新建对话并发送</span></span>
+              <span class="st-sub">创建一个新的独立对话</span>
+            </span>
+          </button>`;
+        }
+        if (!q || '无痕传输'.includes(q)) {
+          html += `<button type="button" class="st-row" data-st-mode="ghost">
+            <span class="st-ico mist"><svg class="i sm"><use href="#i-ghost"/></svg></span>
+            <span class="st-body">
+              <span class="st-title"><span>发到无痕传输</span></span>
+              <span class="st-sub">不留历史，15 分钟后自动焚毁</span>
+            </span>
+          </button>`;
+        }
+
+        for (const t of threads) {
+          const isCur = !S.ghostMode && t.id === S.activeId;
+          const sub = t.preview || (t.msgCount ? `${t.msgCount} 条消息` : '空对话');
+          html += `<button type="button" class="st-row" data-st-tid="${esc(t.id)}">
+            <span class="st-ico"><svg class="i sm"><use href="#i-${t.pinned ? 'pin' : (t.fileCount ? 'folder' : 'chat')}"/></svg></span>
+            <span class="st-body">
+              <span class="st-title"><span>${esc(t.title || '新对话')}</span>${isCur ? '<span class="st-badge">当前对话</span>' : ''}</span>
+              <span class="st-sub">${esc(sub)} · ${fmtRailTime(t.updatedAt || t.createdAt)}</span>
+            </span>
+          </button>`;
+        }
+
+        if (!html) {
+          html = `<div style="padding:24px 14px;text-align:center;font-size:13px;color:var(--pd-secondary)">没有匹配的对话</div>`;
+        }
+        listEl.innerHTML = html;
+
+        listEl.querySelectorAll('[data-st-mode]').forEach(btn => {
+          btn.onclick = () => done({ mode: btn.dataset.stMode });
+        });
+        listEl.querySelectorAll('[data-st-tid]').forEach(btn => {
+          btn.onclick = () => done({ mode: 'thread', tid: btn.dataset.stTid });
+        });
+      };
+
+      renderList();
+      searchIn.oninput = renderList;
+      $('#stCancel').onclick = () => done(null);
+      ov.onclick = (e) => { if (e.target === ov) done(null); };
+      ov.hidden = false;
+    });
+  }
+
+  async function dispatchSharedBatch({ files = [], texts = [] }) {
+    const cleanFiles = (files || []).filter(Boolean);
+    const cleanTexts = (texts || []).map(t => String(t || '').trim()).filter(Boolean);
+    if (!cleanFiles.length && !cleanTexts.length) return false;
+
+    const parts = [];
+    if (cleanFiles.length) {
+      const totalBytes = cleanFiles.reduce((n, f) => n + (f.size || 0), 0);
+      const names = cleanFiles.slice(0, 2).map(f => f.name).join('、') + (cleanFiles.length > 2 ? ' 等' : '');
+      parts.push(`${cleanFiles.length} 个文件（${fmtSize(totalBytes)}）：${names}`);
+    }
+    if (cleanTexts.length) {
+      parts.push(`文字：${cleanTexts[0].slice(0, 48)}`);
+    }
+    const choice = await pickShareTarget('准备发送 ' + parts.join(' · '));
+    if (!choice) return false;
+
+    if (choice.mode === 'ghost') {
+      setGhostMode(true);
+    } else if (choice.mode === 'new') {
+      if (S.ghostMode) setGhostMode(false);
+      const meta = await createThread();
+      openThread(meta.id);
+    } else if (choice.mode === 'thread' && choice.tid) {
+      openThread(choice.tid);
+    }
+
+    for (const t of cleanTexts) await sendText(t);
+    if (cleanFiles.length) await uploadFiles(cleanFiles);
+    return true;
+  }
+
   async function checkSharedInbox() {
     const params = new URLSearchParams(location.search);
     if (params.get('shared') !== '1') return;
@@ -2977,10 +3162,11 @@
         req.onerror = () => resolve(null);
       });
       if (!payload) return;
-      if (!S.activeId) await createThread('来自系统分享');
-      if (payload.text) await sendText(payload.text);
-      if (payload.files && payload.files.length) await uploadFiles(payload.files);
-      toast('已接收系统分享内容');
+      const sent = await dispatchSharedBatch({
+        files: payload.files || [],
+        texts: payload.text ? [payload.text] : []
+      });
+      toast(sent ? '已接收系统分享内容' : '已取消分享');
     } catch {}
   }
 
@@ -2989,15 +3175,16 @@
     if (consumingNativeShares || !S.client) return;
     if (!window.GoatNative || typeof window.GoatNative.consumePendingShares !== 'function') return;
     consumingNativeShares = true;
+    const cleanupPaths = [];
     try {
       const raw = window.GoatNative.consumePendingShares();
       const items = raw ? JSON.parse(raw) : [];
       if (!Array.isArray(items) || !items.length) return;
 
+      const allFiles = [];
+      const allTexts = [];
       for (const item of items) {
         if (item.files && item.files.length) {
-          const fileObjs = [];
-          const cleanupPaths = [];
           for (const f of item.files) {
             try {
               let blob = null;
@@ -3018,26 +3205,29 @@
                 }
               }
               if (blob) {
-                fileObjs.push(new File([blob], f.name || 'shared_file', { type: f.mime || blob.type || 'application/octet-stream' }));
+                allFiles.push(new File([blob], f.name || 'shared_file', { type: f.mime || blob.type || 'application/octet-stream' }));
                 if (f.path) cleanupPaths.push(f.path);
               }
             } catch {}
           }
-          if (fileObjs.length) {
-            await uploadFiles(fileObjs);
-            if (typeof window.GoatNative.deleteSharedFile === 'function') {
-              cleanupPaths.forEach(p => { try { window.GoatNative.deleteSharedFile(p); } catch {} });
-            }
-            toast(`已接收系统分享的 ${fileObjs.length} 个文件`);
-          }
         } else if (item.text) {
-          await sendText(item.text);
-          toast('已接收系统分享的文字');
+          allTexts.push(item.text);
         }
+      }
+
+      if (!allFiles.length && !allTexts.length) return;
+      const sent = await dispatchSharedBatch({ files: allFiles, texts: allTexts });
+      if (sent) {
+        toast(allFiles.length ? `已发送系统分享的 ${allFiles.length} 个文件` : '已发送系统分享的文字');
+      } else {
+        toast('已取消分享');
       }
     } catch (err) {
       toast('接收系统分享失败：' + (err.message || '请重试'));
     } finally {
+      if (cleanupPaths.length && window.GoatNative && typeof window.GoatNative.deleteSharedFile === 'function') {
+        cleanupPaths.forEach(p => { try { window.GoatNative.deleteSharedFile(p); } catch {} });
+      }
       consumingNativeShares = false;
     }
   }
@@ -3049,6 +3239,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      if (!$('#shareTargetModal').hidden) { $('#stCancel').click(); return; }
       if (S.selectMode) { exitSelectMode(); return; }
       $('#pairModal').hidden = true;
       $('#installModal').hidden = true;

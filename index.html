@@ -575,6 +575,22 @@
   </div>
 </div>
 
+<!-- ================= 系统分享目标对话选择弹窗 ================= -->
+<div class="overlay" id="shareTargetModal" hidden>
+  <div class="sheet st-sheet">
+    <h3 class="serif">发送到哪个对话？</h3>
+    <p class="sub" id="stSummary">已接收系统分享内容</p>
+    <label class="pd-search-pill st-search" id="stSearchWrap">
+      <svg class="i xs"><use href="#i-search"/></svg>
+      <input id="stSearchIn" placeholder="搜索已有对话…" autocomplete="off">
+    </label>
+    <div class="st-list" id="stList"></div>
+    <div class="sheet-acts st-acts">
+      <button class="pd-pill outlined wide" id="stCancel" type="button">取消分享</button>
+    </div>
+  </div>
+</div>
+
 <!-- ================= 文字输入弹窗（重命名等，替代 Electron 不支持的 prompt） ================= -->
 <div class="overlay" id="textPromptModal" hidden>
   <div class="sheet tp-sheet">
